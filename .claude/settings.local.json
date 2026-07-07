@@ -37,7 +37,8 @@
       "Bash(.venv/bin/python -m scripts.test_parser --source-id frank_media --limit 3 --save)",
       "Bash(.venv/bin/python -m scripts.test_parser --source-id frank_media --limit 1 --save)",
       "Bash(git commit -q -m 'T2.2: RSS-парсер + Frank Media end-to-end *)",
-      "Bash(git commit -q -m 'T2.3: планировщик опроса источников *)"
+      "Bash(git commit -q -m 'T2.3: планировщик опроса источников *)",
+      "Bash(git commit -q -m 'T2.4-T2.7: Слой 2 и запись в граф *)"
     ]
   }
 }

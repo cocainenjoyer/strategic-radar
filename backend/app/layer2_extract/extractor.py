@@ -1,0 +1,88 @@
+"""Извлечение сущностей из документа через LLM (T2.5).
+
+Промпт загружается из data/seed/prompts/extract.md при каждом вызове —
+можно менять без деплоя. Выход валидируется Pydantic; при невалидном
+JSON — повторный запрос с текстом ошибки (max 2 ретрая, docs/PROMPTS.md).
+"""
+
+import json
+import re
+from pathlib import Path
+
+import structlog
+import yaml
+
+from app.layer1_ingest.models import RawDocument
+from app.layer2_extract.gigachat_client import LLMClient
+from app.layer2_extract.models import ExtractionResult
+
+log = structlog.get_logger()
+
+SEED_DIR = Path(__file__).parents[3] / "data" / "seed"
+PROMPT_FILE = SEED_DIR / "prompts" / "extract.md"
+THEMES_FILE = SEED_DIR / "themes.yaml"
+
+VALIDATION_RETRIES = 2
+EXTRACT_TEMPERATURE = 0.1
+
+
+class ExtractionError(Exception):
+    """Ответ LLM так и не прошёл валидацию после всех ретраев."""
+
+
+def _themes_list() -> str:
+    with THEMES_FILE.open() as f:
+        themes = yaml.safe_load(f)["themes"]
+    return "\n".join(f"- {t['slug']} — {t['name']}" for t in themes)
+
+
+def build_prompt(document: RawDocument) -> str:
+    template = PROMPT_FILE.read_text()
+    return (
+        template.replace("{{THEMES_LIST}}", _themes_list())
+        .replace("{{DOCUMENT_DATE}}", str(document.date_published or "неизвестна"))
+        .replace("{{DOCUMENT_SOURCE}}", document.source_id)
+        .replace("{{DOCUMENT_TEXT}}", f"{document.title}\n\n{document.raw_text}")
+    )
+
+
+def _strip_json(text: str) -> str:
+    """LLM иногда заворачивает JSON в ```-блок — вырезаем."""
+    match = re.search(r"```(?:json)?\s*(\{.*\})\s*```", text, re.DOTALL)
+    if match:
+        return match.group(1)
+    return text.strip()
+
+
+def parse_extraction(text: str) -> ExtractionResult:
+    return ExtractionResult.model_validate(json.loads(_strip_json(text)))
+
+
+async def extract(document: RawDocument, llm: LLMClient) -> ExtractionResult:
+    prompt = build_prompt(document)
+    last_error = ""
+    for attempt in range(1 + VALIDATION_RETRIES):
+        if attempt == 0:
+            response = await llm.chat(prompt, temperature=EXTRACT_TEMPERATURE)
+        else:
+            retry_prompt = (
+                f"{prompt}\n\n## Ошибка предыдущей попытки\n\n"
+                f"Твой прошлый ответ не прошёл валидацию: {last_error}\n"
+                "Исправь и верни строго JSON по схеме."
+            )
+            response = await llm.chat(retry_prompt, temperature=EXTRACT_TEMPERATURE)
+        try:
+            result = parse_extraction(response)
+            log.info(
+                "extraction_ok",
+                url=document.url,
+                entities=len(result.entities),
+                relations=len(result.relations),
+                signal_type=result.signal.type,
+                attempt=attempt + 1,
+            )
+            return result
+        except Exception as exc:
+            last_error = str(exc)[:500]
+            log.warning("extraction_invalid", url=document.url, attempt=attempt + 1)
+    raise ExtractionError(f"Невалидный ответ LLM после ретраев: {last_error}")

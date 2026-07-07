@@ -18,6 +18,14 @@ from app.layer1_ingest.sources import load_sources
 log = structlog.get_logger()
 
 PARSERS = {"rss": rss.fetch_recent}
+PIPELINE_INTERVAL_MINUTES = 5
+
+
+async def run_pipeline() -> None:
+    from app.layer2_extract.gigachat_client import GigaChatClient
+    from app.layer2_extract.pipeline import process_pending
+
+    await process_pending(GigaChatClient())
 
 
 async def poll_source(source: SourceConfig) -> None:
@@ -51,4 +59,17 @@ def create_scheduler() -> AsyncIOScheduler:
             source_id=source.id,
             interval_minutes=source.fetch_interval_minutes,
         )
+
+    if settings.gigachat_credentials:
+        scheduler.add_job(
+            run_pipeline,
+            trigger="interval",
+            minutes=PIPELINE_INTERVAL_MINUTES,
+            id="layer2_pipeline",
+            max_instances=1,
+            coalesce=True,
+        )
+        log.info("pipeline_scheduled", interval_minutes=PIPELINE_INTERVAL_MINUTES)
+    else:
+        log.warning("pipeline_disabled_no_gigachat_credentials")
     return scheduler
