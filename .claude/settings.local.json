@@ -18,7 +18,10 @@
       "Bash(git commit -q -m 'T1.3: схема Neo4j и PostgreSQL *)",
       "Bash(.venv/bin/python -)",
       "Bash(.venv/bin/python -m scripts.import_goals --file /private/tmp/claude-501/-Users-gunter-Desktop-starter-pack/73631cb9-d97a-4aff-886f-8e71a35889a0/scratchpad/goals_synthetic.xlsx)",
-      "Bash(git commit -q -m 'T1.4: импорт графа целей из Excel *)"
+      "Bash(git commit -q -m 'T1.4: импорт графа целей из Excel *)",
+      "Bash(.venv/bin/pytest tests/test_link_goals.py -q)",
+      "Bash(.venv/bin/python -m scripts.link_goals_across_levels --stage=apply)",
+      "Bash(git commit -q -m 'T1.5: восстановление CONTRIBUTES_TO между уровнями *)"
     ]
   }
 }

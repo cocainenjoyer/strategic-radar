@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     gigachat_credentials: str = ""
     gigachat_scope: str = "GIGACHAT_API_PERS"
     gigachat_model: str = "GigaChat-Pro"
+    gigachat_embeddings_model: str = "Embeddings"
     gigachat_verify_ssl: bool = False
 
     # Приложение
