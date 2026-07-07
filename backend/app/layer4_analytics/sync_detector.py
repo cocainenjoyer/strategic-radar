@@ -6,7 +6,7 @@
 3. find_duplicate_goals — семантические дубли внутри уровня: эмбеддинги
    названий + опциональный LLM-арбитраж.
 
-Все функции возвращают Pydantic-модели, готовые для API/UI.
+Модели повторяют форму ответов API (docs/API.md) — слой API их не переупаковывает.
 """
 
 from collections.abc import Awaitable, Callable
@@ -18,59 +18,74 @@ from app.layer3_graph.neo4j_client import neo4j_client
 
 DUPLICATE_SIMILARITY_THRESHOLD = 0.90
 
-# Арбитр получает два названия целей, отвечает: дубль или нет.
-DuplicateArbiter = Callable[[str, str], Awaitable[bool]]
-
 
 class OrphanGoal(BaseModel):
     goal_id: int
     name: str | None
-    level: str
-    weight: int | None
     owner_name: str | None
     owner_position: str | None
-    department: str | None
+    weight: int | None
+    level: str
+    metrics_count: int
+
+
+class ConflictSide(BaseModel):
+    goal_id: int
+    name: str | None
+    owner_name: str | None
+    polarity: str
 
 
 class GoalConflict(BaseModel):
     metric_name: str
-    goal_a_id: int
-    goal_a_name: str | None
-    polarity_a: str
-    owner_a: str | None
-    goal_b_id: int
-    goal_b_name: str | None
-    polarity_b: str
-    owner_b: str | None
+    goal_a: ConflictSide
+    goal_b: ConflictSide
+
+
+class DuplicateSide(BaseModel):
+    goal_id: int
+    name: str
+    owner_name: str | None
+
+
+class LLMVerdict(BaseModel):
+    is_duplicate: bool
+    confidence: float
+    reason: str
+    recommendation: str  # merge | keep_both | needs_discussion
 
 
 class DuplicateGoalPair(BaseModel):
-    goal_a_id: int
-    goal_a_name: str
-    owner_a: str | None
-    goal_b_id: int
-    goal_b_name: str
-    owner_b: str | None
-    level: str
-    similarity: float
-    verdict: str  # duplicate | not_duplicate | needs_review
+    goal_a: DuplicateSide
+    goal_b: DuplicateSide
+    cosine_similarity: float
+    llm_verdict: LLMVerdict | None  # None — арбитр не запускался, нужно ревью
+
+
+# Арбитр получает два названия целей и выносит вердикт.
+DuplicateArbiter = Callable[[str, str], Awaitable[LLMVerdict]]
 
 
 async def find_orphan_goals(
-    child_level: str = "B-1", parent_level: str = "B"
+    child_level: str = "B-1",
+    parent_level: str = "B",
+    min_weight: int | None = None,
 ) -> list[OrphanGoal]:
     rows = await neo4j_client.execute_read(
         """
         MATCH (g:Goal {level: $child_level})
         WHERE NOT (g)-[:CONTRIBUTES_TO]->(:Goal {level: $parent_level})
+          AND ($min_weight IS NULL OR g.weight >= $min_weight)
         OPTIONAL MATCH (m:Manager)-[:OWNS_GOAL]->(g)
+        OPTIONAL MATCH (g)-[:HAS_KEY_RESULT|MEASURED_BY*1..2]->(met:Metric)
         RETURN g.goal_id AS goal_id, g.name AS name, g.level AS level,
                g.weight AS weight, m.full_name AS owner_name,
-               m.position AS owner_position, m.department AS department
+               m.position AS owner_position, count(DISTINCT met) AS metrics_count
         ORDER BY g.goal_id
         """,
         child_level=child_level,
         parent_level=parent_level,
+        min_weight=min_weight,
     )
     return [OrphanGoal(**row) for row in rows]
 
@@ -93,14 +108,31 @@ async def find_conflicting_goals() -> list[GoalConflict]:
           AND met1.polarity IS NOT NULL AND met2.polarity IS NOT NULL
           AND met1.polarity <> met2.polarity
         RETURN met1.name AS metric_name,
-               g1.goal_id AS goal_a_id, g1.name AS goal_a_name,
-               met1.polarity AS polarity_a, m1.full_name AS owner_a,
-               g2.goal_id AS goal_b_id, g2.name AS goal_b_name,
-               met2.polarity AS polarity_b, m2.full_name AS owner_b
-        ORDER BY goal_a_id, goal_b_id
+               g1.goal_id AS a_id, g1.name AS a_name,
+               met1.polarity AS a_polarity, m1.full_name AS a_owner,
+               g2.goal_id AS b_id, g2.name AS b_name,
+               met2.polarity AS b_polarity, m2.full_name AS b_owner
+        ORDER BY a_id, b_id
         """
     )
-    return [GoalConflict(**row) for row in rows]
+    return [
+        GoalConflict(
+            metric_name=row["metric_name"],
+            goal_a=ConflictSide(
+                goal_id=row["a_id"],
+                name=row["a_name"],
+                owner_name=row["a_owner"],
+                polarity=row["a_polarity"],
+            ),
+            goal_b=ConflictSide(
+                goal_id=row["b_id"],
+                name=row["b_name"],
+                owner_name=row["b_owner"],
+                polarity=row["b_polarity"],
+            ),
+        )
+        for row in rows
+    ]
 
 
 async def find_duplicate_goals(
@@ -129,22 +161,23 @@ async def find_duplicate_goals(
             for j in range(i + 1, len(goals)):
                 if sim[i, j] < threshold:
                     continue
-                if arbiter is None:
-                    verdict = "needs_review"
-                else:
-                    is_dup = await arbiter(goals[i]["name"], goals[j]["name"])
-                    verdict = "duplicate" if is_dup else "not_duplicate"
+                verdict = (
+                    await arbiter(goals[i]["name"], goals[j]["name"]) if arbiter else None
+                )
                 pairs.append(
                     DuplicateGoalPair(
-                        goal_a_id=goals[i]["goal_id"],
-                        goal_a_name=goals[i]["name"],
-                        owner_a=goals[i]["owner"],
-                        goal_b_id=goals[j]["goal_id"],
-                        goal_b_name=goals[j]["name"],
-                        owner_b=goals[j]["owner"],
-                        level=level,
-                        similarity=round(float(sim[i, j]), 4),
-                        verdict=verdict,
+                        goal_a=DuplicateSide(
+                            goal_id=goals[i]["goal_id"],
+                            name=goals[i]["name"],
+                            owner_name=goals[i]["owner"],
+                        ),
+                        goal_b=DuplicateSide(
+                            goal_id=goals[j]["goal_id"],
+                            name=goals[j]["name"],
+                            owner_name=goals[j]["owner"],
+                        ),
+                        cosine_similarity=round(float(sim[i, j]), 4),
+                        llm_verdict=verdict,
                     )
                 )
-    return sorted(pairs, key=lambda p: -p.similarity)
+    return sorted(pairs, key=lambda p: -p.cosine_similarity)

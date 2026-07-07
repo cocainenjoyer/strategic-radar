@@ -13,6 +13,7 @@ class HealthReport(BaseModel):
     status: str
     neo4j: str
     postgres: str
+    version: str = "0.1.0"
 
 
 async def _check(verify: Callable[[], Awaitable[None]]) -> str:

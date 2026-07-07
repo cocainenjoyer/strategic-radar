@@ -27,7 +27,8 @@
       "Bash(sed -i '' 's/    \"mypy>=1.10\",/    \"mypy>=1.10\",\\\\n    \"pandas-stubs>=2.2\",/' pyproject.toml)",
       "Bash(.venv/bin/uv pip *)",
       "Bash(uv pip *)",
-      "Bash(git commit -q -m 'T1.6: три детектора рассинхрона + тесты *)"
+      "Bash(git commit -q -m 'T1.6: три детектора рассинхрона + тесты *)",
+      "Bash(git commit -q -m 'T1.7: REST API детектора рассинхрона *)"
     ]
   }
 }

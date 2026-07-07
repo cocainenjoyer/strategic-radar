@@ -5,6 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
+from app.api.sync import router as sync_router
 from app.config import settings
 from app.layer3_graph.neo4j_client import neo4j_client
 from app.layer3_graph.postgres_client import postgres_client
@@ -27,6 +28,7 @@ app.add_middleware(
 )
 
 app.include_router(health_router)
+app.include_router(sync_router)
 
 
 @app.get("/")
