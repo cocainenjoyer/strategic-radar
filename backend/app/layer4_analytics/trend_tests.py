@@ -1,0 +1,76 @@
+"""Статистические тренд-тесты (T3.5). Формулы — docs/SCORING.md.
+
+Манн-Кендалл и наклон Сена — pymannkendall, точки слома — ruptures (Pelt).
+Свои реализации не пишем (правило CLAUDE.md).
+"""
+
+import numpy as np
+import pymannkendall as mk
+import ruptures as rpt
+import structlog
+from pydantic import BaseModel
+
+log = structlog.get_logger()
+
+MIN_POINTS = 8  # меньше — тесты не имеют смысла
+SIGNIFICANCE_P = 0.05
+PELT_PENALTY = 5
+
+
+class TrendAnalysis(BaseModel):
+    trend: str  # increasing | decreasing | no trend | insufficient data
+    p_value: float | None
+    slope: float | None  # наклон Сена, единиц в месяц
+    months_since_break: int | None
+    total_months: int
+    is_significant: bool
+
+
+def analyze_trend(values: list[float]) -> TrendAnalysis:
+    """Тренд-тесты одной серии (значения по месяцам, без пропусков)."""
+    total = len(values)
+    if total < MIN_POINTS:
+        return TrendAnalysis(
+            trend="insufficient data",
+            p_value=None,
+            slope=None,
+            months_since_break=None,
+            total_months=total,
+            is_significant=False,
+        )
+
+    result = mk.original_test(values)
+    months_since_break = _months_since_last_break(values)
+    return TrendAnalysis(
+        trend=result.trend,
+        p_value=round(float(result.p), 6),
+        slope=round(float(result.slope), 6),
+        months_since_break=months_since_break,
+        total_months=total,
+        is_significant=bool(result.p < SIGNIFICANCE_P and result.trend != "no trend"),
+    )
+
+
+def _months_since_last_break(values: list[float]) -> int:
+    """Месяцев от последнего слома (Pelt) до конца серии.
+
+    Кусочно-линейная модель (CostLinear): слом — это смена уровня или
+    темпа. Устойчивый монотонный рост ложится на одну прямую и сломов
+    не имеет; Pelt по сырым значениям (rbf/l2) резал бы и гладкий
+    рост — устойчивый тренд терял бы Duration.
+    """
+    y = np.asarray(values, dtype=float)
+    n = len(y)
+    signal = np.column_stack([y, np.arange(n, dtype=float), np.ones(n)])
+    try:
+        breakpoints = (
+            rpt.Pelt(model="linear", min_size=3, jump=1).fit(signal).predict(pen=PELT_PENALTY)
+        )
+    except Exception as exc:  # noqa: BLE001 — вырожденная серия (константа и т.п.)
+        log.warning("pelt_failed", error=str(exc))
+        return n
+    # ruptures всегда возвращает len(signal) последней точкой
+    internal_breaks = [int(b) for b in breakpoints if b < n]
+    if not internal_breaks:
+        return n
+    return n - internal_breaks[-1]

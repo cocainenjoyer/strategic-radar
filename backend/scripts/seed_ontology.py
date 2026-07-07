@@ -44,6 +44,24 @@ async def seed_themes() -> int:
                 name=theme["name"],
                 description=theme["description"],
             )
+            # RELATES_TO к целям уровня B — для StrategicRelevance (T3.6).
+            # related_goals (ярлыки) — только документация; рёбра создаются
+            # из related_goal_ids с реальными goal_id.
+            for goal_id in theme.get("related_goal_ids", []):
+                result = await session.run(
+                    """
+                    MATCH (t:MarketTheme {slug: $slug}), (g:Goal {goal_id: $goal_id})
+                    MERGE (t)-[:RELATES_TO]->(g)
+                    RETURN count(g) AS linked
+                    """,
+                    slug=theme["slug"],
+                    goal_id=goal_id,
+                )
+                record = await result.single()
+                if not (record and record["linked"]):
+                    log.warning(
+                        "theme_goal_not_found", theme=theme["slug"], goal_id=goal_id
+                    )
     return len(themes)
 
 

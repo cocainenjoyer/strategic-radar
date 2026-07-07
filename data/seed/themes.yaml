@@ -1,7 +1,9 @@
-# Темы (MarketTheme) стратегического контура — 5-8 на MVP (docs/ONTOLOGY.md).
-# related_goals — человекочитаемые ярлыки; связка с реальными goal_id
-# делается после импорта настоящей выгрузки.
-# TODO: продуктовое решение — обсудить с командой финальный список тем.
+# Темы (MarketTheme) стратегического контура. Список из 7 тем утверждён
+# техлидом 2026-07-07.
+# related_goals — человекочитаемые ярлыки (документация).
+# related_goal_ids — реальные goal_id уровня B: по ним seed создаёт рёбра
+# RELATES_TO для StrategicRelevance (T3.6).
+# TODO: заполнить related_goal_ids после выбора целей техлидом.
 
 themes:
   - slug: deposit_rates_competition

@@ -50,7 +50,11 @@
       "Bash(.venv/bin/python -m scripts.import_goals)",
       "Bash(.venv/bin/python -m scripts.link_goals_across_levels --stage=propose)",
       "Bash(.venv/bin/python -m scripts.link_goals_across_levels --stage=propose --threshold 0.5 --csv ../data/generated/goal_links_candidates_t50.csv)",
-      "Bash(awk -F, 'NR>1 {print $NF, $0}' ../data/generated/goal_links_candidates_t50.csv)"
+      "Bash(awk -F, 'NR>1 {print $NF, $0}' ../data/generated/goal_links_candidates_t50.csv)",
+      "Bash(.venv/bin/pytest tests/test_trend_tests.py tests/test_strategic_scoring.py -q)",
+      "Bash(.venv/bin/pytest tests/test_trend_tests.py::test_break_detected_after_level_shift -q)",
+      "Bash(.venv/bin/pytest tests/test_trend_tests.py -q)",
+      "Bash(git commit -q -m 'T3.4-T3.6: тайм-серии, тренд-тесты, стратегический скоринг *)"
     ]
   }
 }
