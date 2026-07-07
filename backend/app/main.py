@@ -13,7 +13,15 @@ from app.layer3_graph.postgres_client import postgres_client
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    scheduler = None
+    if settings.scheduler_enabled:
+        from app.layer1_ingest.scheduler import create_scheduler
+
+        scheduler = create_scheduler()
+        scheduler.start()
     yield
+    if scheduler is not None:
+        scheduler.shutdown(wait=False)
     await neo4j_client.close()
     await postgres_client.close()
 

@@ -28,5 +28,9 @@ class Settings(BaseSettings):
     tactical_threshold: float = 0.6
     strategic_threshold: float = 0.7
 
+    # Планировщик
+    scheduler_enabled: bool = True
+    scheduler_timezone: str = "Europe/Moscow"
+
 
 settings = Settings()
