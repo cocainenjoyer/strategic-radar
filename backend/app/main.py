@@ -1,6 +1,32 @@
-from fastapi import FastAPI
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-app = FastAPI(title="Strategic Radar", version="0.1.0")
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.api.health import router as health_router
+from app.config import settings
+from app.layer3_graph.neo4j_client import neo4j_client
+from app.layer3_graph.postgres_client import postgres_client
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    yield
+    await neo4j_client.close()
+    await postgres_client.close()
+
+
+app = FastAPI(title="Strategic Radar", version="0.1.0", lifespan=lifespan)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins.split(","),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(health_router)
 
 
 @app.get("/")
