@@ -31,7 +31,9 @@
       "Bash(git commit -q -m 'T1.7: REST API детектора рассинхрона *)",
       "Bash(npm install *)",
       "Bash(npm run *)",
-      "Bash(.venv/bin/uvicorn app.main:app --port 8000)"
+      "Bash(.venv/bin/uvicorn app.main:app --port 8000)",
+      "Bash(.venv/bin/python -m scripts.seed_ontology)",
+      "Bash(git commit -q -m 'T2.1: онтология и seed *)"
     ]
   }
 }

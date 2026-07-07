@@ -1,0 +1,62 @@
+# Свои продукты («наш банк») с полярностью метрик и парами каннибализации.
+# Полярность: higher_is_threat — выше значение у конкурента = угроза нам;
+# lower_is_threat — наоборот. См. docs/ONTOLOGY.md.
+#
+# TODO: продуктовое решение — обсудить с командой: goal_id ниже указывают
+# на синтетический граф (200/201); после импорта реальной выгрузки Сбера
+# заменить на настоящие идентификаторы целей.
+
+segments:
+  - name: массовая розница
+    description: Массовый розничный сегмент — физлица
+  - name: премиум
+    description: Состоятельные розничные клиенты
+  - name: мсп
+    description: Малый и средний бизнес
+
+own_products:
+  - canonical_name: накопительный счёт
+    category: savings_account
+    metric: rate
+    polarity: higher_is_threat   # выше ставка конкурента = угроза нам
+    current_rate: 14.0
+    margin: 0.02
+    targets: [массовая розница]
+    substitutes: [срочный вклад]  # каннибализирует наш вклад
+    contributes_to_goals:
+      - goal_id: 200   # синтетика: «Увеличить портфель вкладов»
+        weight: 0.3
+
+  - canonical_name: срочный вклад
+    category: term_deposit
+    metric: rate
+    polarity: higher_is_threat
+    current_rate: 12.0
+    margin: 0.03
+    targets: [массовая розница]
+    substitutes: [накопительный счёт]
+    contributes_to_goals:
+      - goal_id: 200
+        weight: 0.5
+
+  - canonical_name: потребительский кредит
+    category: consumer_loan
+    metric: rate
+    polarity: lower_is_threat    # ниже ставка конкурента = клиенты уйдут за дешевле
+    current_rate: 22.0
+    margin: 0.05
+    targets: [массовая розница]
+    substitutes: []
+    contributes_to_goals:
+      - goal_id: 201   # синтетика: «Максимизировать ставку привлечения»
+        weight: 0.4
+
+  - canonical_name: кредитная карта
+    category: credit_card
+    metric: cashback_rate
+    polarity: higher_is_threat   # выше кэшбэк конкурента = угроза
+    current_rate: 5.0
+    margin: 0.04
+    targets: [массовая розница, премиум]
+    substitutes: []
+    contributes_to_goals: []

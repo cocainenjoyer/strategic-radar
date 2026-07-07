@@ -1,0 +1,60 @@
+# Онтология Strategic Radar — жёсткий whitelist типов для LLM-извлечения.
+# Документация и обоснование: docs/ONTOLOGY.md. LLM может создавать любые
+# узлы, но только этих типов; непредусмотренное — в signal_type: other.
+
+entity_types:
+  Competitor:
+    identifier: canonical_name
+    attributes: [aliases, country, type]   # type: bank | fintech | payment_system
+  Product:
+    identifier: [canonical_name, owner]
+    attributes: [category, rate, terms, first_seen_at]
+  Segment:
+    identifier: name
+    attributes: [description]
+  NumericFact:
+    identifier: uuid
+    attributes: [kind, value, unit]        # kind: rate | fee | limit
+  Regulator:
+    identifier: canonical_name
+    attributes: [country, type]
+  Person:
+    identifier: canonical_name
+    attributes: [role, affiliation]
+  Signal:
+    identifier: signal_id
+    attributes: [type, date, source_url, sentiment, raw_snippet, theme_slugs]
+  Source:
+    identifier: url
+    attributes: [source_type, credibility]
+  MarketTheme:
+    identifier: slug
+    attributes: [name, description]
+
+relation_types:
+  - {type: MENTIONS, from: Signal, to: [Competitor, Product, Segment, Person, Regulator]}
+  - {type: LAUNCHED, from: Competitor, to: Product}
+  - {type: PARTNERED_WITH, from: Competitor, to: Competitor}
+  - {type: HAS_RATE, from: Product, to: NumericFact}
+  - {type: TARGETS, from: Product, to: Segment}
+  - {type: REGULATES, from: Regulator, to: [Product, Segment]}
+  - {type: BELONGS_TO_THEME, from: Signal, to: MarketTheme}
+  - {type: CAME_FROM, from: Signal, to: Source}
+  # Сшивка с графом целей (создаются seed-скриптом, не LLM)
+  - {type: CONTRIBUTES_TO, from: Product, to: Goal}
+  - {type: SUBSTITUTES, from: Product, to: Product}
+  - {type: RELATES_TO, from: MarketTheme, to: Goal}
+
+# LLM выбирает ровно один тип. Не подходит ни один — other + описание.
+signal_types:
+  product_launch: конкурент запустил новый продукт
+  rate_change: изменение ставки, комиссии, лимита
+  regulatory: регуляторное изменение (акт, требование, ограничение)
+  m_and_a: слияние, поглощение, продажа доли
+  personnel: назначение, увольнение ключевого руководителя
+  partnership: партнёрство, интеграция
+  strategy_announcement: озвученная стратегия, планы
+  financial_results: публикация отчётности
+  other: не подпадает под категории
+
+sentiments: [aggressive_move, defensive_move, neutral, opportunity]
