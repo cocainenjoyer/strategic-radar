@@ -1,0 +1,85 @@
+# Whitelist источников (docs/SOURCES.md). На MVP включён только Frank Media
+# (T2.2); остальные добавляются по мере готовности парсеров — не более 2-3
+# за раз, каждый требует калибровки.
+
+sources:
+  # ============ ОТРАСЛЕВЫЕ СМИ ============
+
+  - id: frank_media
+    name: Frank Media
+    # docs/SOURCES.md указывает frankrg.com/feed — отдаёт 404, сайт переехал
+    url: https://frankmedia.ru/feed
+    source_type: industry_media
+    credibility: 0.8
+    parser: rss
+    fetch_interval_minutes: 120
+    enabled: true
+
+  - id: banki_ru_news
+    name: Banki.ru — новости
+    url: https://www.banki.ru/xml/news.rss
+    source_type: industry_media
+    credibility: 0.7
+    parser: rss
+    fetch_interval_minutes: 120
+    enabled: false
+
+  - id: rbc_finance
+    name: РБК — Финансы
+    url: https://rssexport.rbc.ru/rbcnews/news/30/full.rss
+    source_type: business_media
+    credibility: 0.7
+    parser: rss
+    fetch_interval_minutes: 180
+    enabled: false
+
+  # ============ ПРЕСС-РЕЛИЗЫ КОНКУРЕНТОВ (T3.1) ============
+
+  - id: tbank_press
+    name: Т-Банк — пресс-центр
+    url: https://www.tbank.ru/about/news/
+    source_type: official_press
+    credibility: 1.0
+    parser: html_press_center
+    fetch_interval_minutes: 30
+    enabled: false
+    parser_config:
+      list_selector: "article.news-item"
+      link_selector: "a.news-item__link"
+      title_selector: "h1"
+      body_selector: "div.article-body"
+      date_selector: "time"
+      date_format: "%d.%m.%Y"
+
+  - id: alfabank_press
+    name: Альфа-Банк — новости
+    url: https://alfabank.ru/press/news/
+    source_type: official_press
+    credibility: 1.0
+    parser: html_press_center
+    fetch_interval_minutes: 30
+    enabled: false
+
+  # ============ РЕГУЛЯТОР (T3.1) ============
+
+  - id: cbr_press
+    name: ЦБ РФ — пресс-релизы
+    url: https://www.cbr.ru/press/event/
+    source_type: regulator_press
+    credibility: 1.0
+    parser: html_press_center
+    fetch_interval_minutes: 60
+    enabled: false
+
+  # ============ TELEGRAM (T3.1) ============
+
+  - id: tg_bankomania
+    name: Банкомания (Telegram)
+    url: https://t.me/bankomania
+    source_type: telegram_channel
+    credibility: 0.5
+    parser: telegram
+    fetch_interval_minutes: 60
+    enabled: false
+    parser_config:
+      channel_username: "bankomania"

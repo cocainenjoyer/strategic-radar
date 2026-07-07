@@ -27,7 +27,8 @@ OWN_COMPANY = "OwnCompany"
 
 def _load(name: str) -> dict[str, Any]:
     with (SEED_DIR / name).open() as f:
-        return yaml.safe_load(f)
+        data: dict[str, Any] = yaml.safe_load(f)
+        return data
 
 
 async def seed_themes() -> int:

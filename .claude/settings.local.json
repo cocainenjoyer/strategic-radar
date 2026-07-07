@@ -33,7 +33,10 @@
       "Bash(npm run *)",
       "Bash(.venv/bin/uvicorn app.main:app --port 8000)",
       "Bash(.venv/bin/python -m scripts.seed_ontology)",
-      "Bash(git commit -q -m 'T2.1: онтология и seed *)"
+      "Bash(git commit -q -m 'T2.1: онтология и seed *)",
+      "Bash(.venv/bin/python -m scripts.test_parser --source-id frank_media --limit 3 --save)",
+      "Bash(.venv/bin/python -m scripts.test_parser --source-id frank_media --limit 1 --save)",
+      "Bash(git commit -q -m 'T2.2: RSS-парсер + Frank Media end-to-end *)"
     ]
   }
 }

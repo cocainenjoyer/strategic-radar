@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+<channel>
+  <title>Frank Media</title>
+  <link>https://frankrg.com</link>
+  <item>
+    <title>Т-Банк повысил ставку по накопительному счёту до 18%</title>
+    <link>https://frankrg.com/12345</link>
+    <pubDate>Mon, 06 Jul 2026 09:00:00 +0300</pubDate>
+    <description><![CDATA[<p>Т-Банк объявил о повышении ставки по накопительному счёту до <b>18% годовых</b> для новых клиентов.</p><p>Читайте также: обзор ставок.</p>]]></description>
+  </item>
+  <item>
+    <title>ЦБ сохранил ключевую ставку</title>
+    <link>https://frankrg.com/12346</link>
+    <pubDate>Fri, 03 Jul 2026 13:30:00 +0300</pubDate>
+    <description><![CDATA[Совет директоров Банка России сохранил ключевую ставку на уровне 16% годовых.]]></description>
+  </item>
+  <item>
+    <title>Запись без ссылки — должна быть пропущена</title>
+    <description>нет link</description>
+  </item>
+</channel>
+</rss>
