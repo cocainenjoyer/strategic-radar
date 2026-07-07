@@ -75,4 +75,23 @@ def create_scheduler() -> AsyncIOScheduler:
         log.info("pipeline_scheduled", interval_minutes=PIPELINE_INTERVAL_MINUTES)
     else:
         log.warning("pipeline_disabled_no_gigachat_credentials")
+
+    scheduler.add_job(
+        _run_strategic,
+        trigger="interval",
+        minutes=settings.strategic_run_interval_minutes,
+        id="strategic_analysis",
+        max_instances=1,
+        coalesce=True,
+    )
+    log.info(
+        "strategic_analysis_scheduled",
+        interval_minutes=settings.strategic_run_interval_minutes,
+    )
     return scheduler
+
+
+async def _run_strategic() -> None:
+    from app.layer4_analytics.strategic_runner import run_strategic_analysis
+
+    await run_strategic_analysis()

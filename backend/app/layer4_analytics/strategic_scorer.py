@@ -8,6 +8,7 @@ TrendScore = w1·Persistence + w2·Duration + w3·SourceAgreement
 """
 
 from collections import Counter
+from datetime import date
 
 import structlog
 from pydantic import BaseModel
@@ -106,14 +107,17 @@ RETURN g.goal_id AS goal_id, g.name AS name, m.full_name AS owner_name
 _TOTAL_B_GOALS = "MATCH (g:Goal {level: 'B'}) RETURN count(g) AS n"
 
 
-async def score_theme(theme_slug: str, window_months: int = 24) -> StrategicScore:
-    series = await build_series(theme_slug, window_months)
+async def score_theme(
+    theme_slug: str, window_months: int = 24, up_to: date | None = None
+) -> StrategicScore:
+    """up_to — граница «по состоянию на дату» для ретро-валидации (T3.11)."""
+    series = await build_series(theme_slug, window_months, up_to)
     values = series[SERIES_VALUE_COLUMN].tolist() if not series.empty else []
     analysis = analyze_trend(values)
 
     source_trends = []
     for source_type, source_df in (
-        await build_series_by_source(theme_slug, window_months)
+        await build_series_by_source(theme_slug, window_months, up_to)
     ).items():
         source_analysis = analyze_trend(source_df[SERIES_VALUE_COLUMN].tolist())
         source_trends.append(

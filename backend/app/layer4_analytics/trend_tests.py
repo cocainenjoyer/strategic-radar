@@ -14,7 +14,8 @@ log = structlog.get_logger()
 
 MIN_POINTS = 8  # меньше — тесты не имеют смысла
 SIGNIFICANCE_P = 0.05
-PELT_PENALTY = 5
+# Множитель BIC-штрафа Pelt; сам штраф масштабируется оценкой шума серии
+PELT_PENALTY_FACTOR = 10
 
 
 class TrendAnalysis(BaseModel):
@@ -58,13 +59,22 @@ def _months_since_last_break(values: list[float]) -> int:
     темпа. Устойчивый монотонный рост ложится на одну прямую и сломов
     не имеет; Pelt по сырым значениям (rbf/l2) резал бы и гладкий
     рост — устойчивый тренд терял бы Duration.
+
+    Штраф масштабируется робастной оценкой шума (MAD первых разностей),
+    иначе CostLinear (сумма квадратов остатков) режет ряды с крупными
+    значениями даже без сломов — штраф BIC-вида: factor · log(n) · σ².
     """
     y = np.asarray(values, dtype=float)
     n = len(y)
+    diffs = np.diff(y)
+    sigma2 = max(
+        float((np.median(np.abs(diffs - np.median(diffs))) / 0.6745) ** 2 / 2), 1e-6
+    )
+    penalty = PELT_PENALTY_FACTOR * float(np.log(n)) * sigma2
     signal = np.column_stack([y, np.arange(n, dtype=float), np.ones(n)])
     try:
         breakpoints = (
-            rpt.Pelt(model="linear", min_size=3, jump=1).fit(signal).predict(pen=PELT_PENALTY)
+            rpt.Pelt(model="linear", min_size=3, jump=1).fit(signal).predict(pen=penalty)
         )
     except Exception as exc:  # noqa: BLE001 — вырожденная серия (константа и т.п.)
         log.warning("pelt_failed", error=str(exc))

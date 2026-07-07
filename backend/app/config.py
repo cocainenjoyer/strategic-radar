@@ -31,6 +31,8 @@ class Settings(BaseSettings):
     # Планировщик
     scheduler_enabled: bool = True
     scheduler_timezone: str = "Europe/Moscow"
+    # Раз в час — для наглядности демо; в проде раз в неделю (T3.7)
+    strategic_run_interval_minutes: int = 60
 
 
 settings = Settings()

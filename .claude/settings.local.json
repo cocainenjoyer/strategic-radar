@@ -66,7 +66,11 @@
       "Bash(curl -s -m 30 -A \"Mozilla/5.0\" \"https://www.cbr.ru/common/scripts/main.min.js?v=v824551275\" -o /private/tmp/claude-501/-Users-gunter-Desktop-starter-pack/73631cb9-d97a-4aff-886f-8e71a35889a0/scratchpad/cbr_main.js)",
       "Bash(curl -s -m 20 -A \"Mozilla/5.0\" \"https://www.cbr.ru/development/RSS/\")",
       "Bash(.venv/bin/python -m scripts.test_parser --source-id cbr_press --limit 3 --save)",
-      "Bash(git commit -q -m 'T3.1: расширение источников до трёх работающих *)"
+      "Bash(git commit -q -m 'T3.1: расширение источников до трёх работающих *)",
+      "Bash(.venv/bin/python -m scripts.seed_demo_history)",
+      "Bash(.venv/bin/python -m scripts.backtest_strategic --up-to 2026-01-01 --theme demo_deposit_rates)",
+      "Bash(.venv/bin/python -m scripts.seed_demo_history --wipe)",
+      "Bash(pkill -f \"uvicorn app.main:app\")"
     ]
   }
 }

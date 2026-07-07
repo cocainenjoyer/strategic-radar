@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.admin import router as admin_router
 from app.api.health import router as health_router
+from app.api.strategic import router as strategic_router
 from app.api.sync import router as sync_router
 from app.api.tactical import router as tactical_router
 from app.config import settings
@@ -40,6 +41,7 @@ app.add_middleware(
 app.include_router(health_router)
 app.include_router(sync_router)
 app.include_router(tactical_router)
+app.include_router(strategic_router)
 app.include_router(admin_router)
 
 

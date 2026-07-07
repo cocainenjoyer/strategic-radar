@@ -106,20 +106,24 @@ _SELECT_SERIES = text(
            sentiment_avg, unique_players
     FROM time_series_points
     WHERE theme_slug = :theme_slug
-      AND month >= (CURRENT_DATE - make_interval(months => :window_months))
+      AND month >= (CAST(:up_to AS DATE) - make_interval(months => :window_months))
+      AND month <= CAST(:up_to AS DATE)
     ORDER BY month
     """
 )
 
 
-async def build_series(theme_slug: str, window_months: int = 24) -> pd.DataFrame:
+async def build_series(
+    theme_slug: str, window_months: int = 24, up_to: date | None = None
+) -> pd.DataFrame:
     """Помесячная серия темы, агрегированная по всем типам источников.
 
     Колонки: month, mention_count, mention_share, sentiment_avg,
     unique_players, source_coverage. Пропущенные месяцы заполняются нулями —
     отсутствие упоминаний тоже сигнал для тренд-теста.
+    up_to — граница «по состоянию на дату» для ретро-валидации (T3.11).
     """
-    df = await _fetch_points(theme_slug, window_months)
+    df = await _fetch_points(theme_slug, window_months, up_to)
     if df.empty:
         return df
     grouped = (
@@ -146,10 +150,10 @@ async def build_series(theme_slug: str, window_months: int = 24) -> pd.DataFrame
 
 
 async def build_series_by_source(
-    theme_slug: str, window_months: int = 24
+    theme_slug: str, window_months: int = 24, up_to: date | None = None
 ) -> dict[str, pd.DataFrame]:
     """Серии по каждому типу источника отдельно — для SourceAgreement."""
-    df = await _fetch_points(theme_slug, window_months)
+    df = await _fetch_points(theme_slug, window_months, up_to)
     if df.empty:
         return {}
     return {
@@ -158,13 +162,19 @@ async def build_series_by_source(
     }
 
 
-async def _fetch_points(theme_slug: str, window_months: int) -> pd.DataFrame:
+async def _fetch_points(
+    theme_slug: str, window_months: int, up_to: date | None = None
+) -> pd.DataFrame:
     async with postgres_client.engine.connect() as conn:
         rows = (
             (
                 await conn.execute(
                     _SELECT_SERIES,
-                    {"theme_slug": theme_slug, "window_months": window_months},
+                    {
+                        "theme_slug": theme_slug,
+                        "window_months": window_months,
+                        "up_to": up_to or date.today(),
+                    },
                 )
             )
             .mappings()
