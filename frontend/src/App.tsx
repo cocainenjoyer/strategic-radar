@@ -2,6 +2,7 @@ import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import TacticalFeed from "./pages/TacticalFeed";
 import StrategicBriefings from "./pages/StrategicBriefings";
 import SyncReport from "./pages/SyncReport";
+import AdminDashboard from "./pages/AdminDashboard";
 
 const navItems = [
   { to: "/tactical", label: "Тактика" },
@@ -13,9 +14,9 @@ export default function App() {
   return (
     <div className="min-h-screen bg-white text-slate-900">
       <header className="border-b border-slate-200">
-        <div className="mx-auto flex max-w-6xl items-center gap-8 px-6 py-3">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-6 py-3">
           <span className="font-bold">Strategic Radar</span>
-          <nav className="flex gap-1">
+          <nav className="flex flex-wrap gap-1">
             {navItems.map((item) => (
               <NavLink
                 key={item.to}
@@ -32,6 +33,16 @@ export default function App() {
               </NavLink>
             ))}
           </nav>
+          <NavLink
+            to="/admin"
+            className={({ isActive }) =>
+              `ml-auto rounded-md px-3 py-1.5 text-sm ${
+                isActive ? "bg-slate-900 text-white" : "text-slate-400 hover:bg-slate-100"
+              }`
+            }
+          >
+            Система
+          </NavLink>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-6 py-8">
@@ -40,6 +51,7 @@ export default function App() {
           <Route path="/tactical" element={<TacticalFeed />} />
           <Route path="/strategic" element={<StrategicBriefings />} />
           <Route path="/sync" element={<SyncReport />} />
+          <Route path="/admin" element={<AdminDashboard />} />
         </Routes>
       </main>
     </div>

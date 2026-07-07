@@ -29,58 +29,54 @@
 git clone <repo>
 cd strategic-radar
 cp .env.example .env
-# Заполни .env: GIGACHAT_CREDENTIALS обязателен
+# GIGACHAT_CREDENTIALS нужен для LLM-извлечения; всё остальное работает без него
+make bootstrap   # venv backend (uv) + npm install frontend
 ```
 
 ### 2. Положить исходные данные
 
-- `data/raw/goals_export.xlsx` — выгрузка целей из системы целеполагания (формат см. `docs/DATA_SCHEMA.md`).
-- `data/seed/ontology.yaml`, `data/seed/themes.yaml`, `data/seed/own_products.yaml`, `data/seed/sources.yaml`, `data/seed/aliases.yaml` — конфиги (шаблоны в `data/seed/_examples/`).
+- `data/raw/goals_export.xlsx` — выгрузка целей (формат см. `docs/DATA_SCHEMA.md`;
+  уровень читается из колонки `board`, если `entity` пустая).
+- Конфиги уже в репозитории: `data/seed/{ontology,themes,own_products,sources,aliases,scoring_config}.yaml`.
 
-### 3. Поднять инфраструктуру
-
-```bash
-docker-compose up -d neo4j postgres redis
-docker-compose logs -f neo4j   # дождись "Started."
-```
-
-### 4. Инициализировать схему и наполнить
-
-```bash
-cd backend
-python -m scripts.init_schema
-python -m scripts.import_goals
-python -m scripts.seed_ontology
-```
-
-После этого граф целей загружен, онтология и свои продукты в графе. Детектор рассинхрона уже работает.
-
-### 5. Восстановить связи между уровнями целей
-
-```bash
-python -m scripts.link_goals_across_levels --stage=propose
-# Проверить и вручную подтвердить пары в data/generated/goal_links_candidates.csv
-python -m scripts.link_goals_across_levels --stage=apply
-```
-
-### 6. Запустить приложение
-
-```bash
-docker-compose up backend frontend
-```
-
-Открой:
-- Фронтенд: http://localhost:5173
-- API: http://localhost:8000/docs (Swagger)
-- Neo4j Browser: http://localhost:7474
-
-### 7. Демо-режим
+### 3. Демо одной командой
 
 ```bash
 make demo
 ```
 
-Одна команда: поднимает всё, наполняет тестовыми данными, парсит несколько источников, запускает бэкфилл истории, показывает три работающих раздела в UI.
+Поднимает БД (`--wait` до healthy), инициализирует схему, импортирует цели,
+сеет онтологию, собирает документы из трёх живых источников, создаёт
+тактическую карточку (сквозной прогон без LLM) и стратегическое досье
+на синтетической `[DEMO]`-теме, запускает backend + frontend.
+
+Открой:
+- Фронтенд: http://localhost:5173
+- API: http://localhost:8000/docs (Swagger)
+- Neo4j Browser: http://localhost:7474
+- PostgreSQL с хоста: localhost:**5433** (5432 часто занят локальным постгресом)
+
+Пошагово то же самое: `make up` → `make schema` → `make data` → `make fetch` →
+`make demo-data` → `make run`. Остановить всё: `make stop`.
+
+### 4. Восстановить связи между уровнями целей
+
+```bash
+cd backend
+.venv/bin/python -m scripts.link_goals_across_levels --stage=propose  # без GigaChat
+#   → эмбеддинги считает локальная модель (extra local-embeddings);
+#     для неё рабочий порог --threshold 0.5
+# Проверить и вручную подтвердить пары в data/generated/goal_links_candidates.csv
+.venv/bin/python -m scripts.link_goals_across_levels --stage=apply
+```
+
+### 5. Полярность метрик (для детектора конфликтов, нужен GigaChat)
+
+```bash
+.venv/bin/python -m scripts.classify_metric_polarity --stage=propose
+# Проверить строки с confidence < 0.8 в data/generated/metric_polarity.csv
+.venv/bin/python -m scripts.classify_metric_polarity --stage=apply
+```
 
 ---
 
@@ -154,21 +150,27 @@ pytest tests/layer4_analytics/test_scoring.py::test_impact_higher_is_threat  # �
 
 ## Полезные команды
 
+Все скрипты запускаются из `backend/` через `.venv/bin/python`.
+
 ```bash
-# Neo4j — открыть Browser
-open http://localhost:7474
+# Прогнать один парсер и посмотреть/сохранить результат
+python -m scripts.test_parser --source-id frank_media --limit 5 [--save]
 
-# Прогнать один парсер и посмотреть результат
-python -m scripts.test_parser --source-id tbank_press --limit 5
+# Сквозной тактический прогон без LLM: пресс-релиз → граф → скоринг → карточка
+python -m scripts.demo_tactical
 
-# Обработать один документ через LLM и посмотреть JSON
-python -m scripts.test_extraction --url https://t-bank.ru/news/12345
+# Демо расхода токенов GigaChat на один проход (работает без креденшелов)
+python -m scripts.demo_llm_usage
 
-# Прогнать тренд-детектор на исторических данных
-python -m scripts.backtest_strategic --up-to 2022-01-01
+# Синтетическая история для стратегического демо (создаёт [DEMO]-тему)
+python -m scripts.seed_demo_history [--wipe]
 
-# Оценка качества извлечения на размеченной выборке
-python -m scripts.evaluate_extraction --sample data/eval/extraction_ground_truth.json
+# Ретро-валидация тренд-детектора «по состоянию на дату»
+python -m scripts.backtest_strategic --up-to 2026-01-01 [--theme slug]
+# → отчёт в data/generated/backtest_report.md
+
+# Мониторинг потребления токенов
+curl localhost:8000/api/admin/llm-usage?days=7
 ```
 
 ---
@@ -176,10 +178,16 @@ python -m scripts.evaluate_extraction --sample data/eval/extraction_ground_truth
 ## Что делать, если сломалось
 
 - **Neo4j не поднимается** → `docker-compose logs neo4j`, обычно проблема с памятью или паролем в `.env`
+- **PostgreSQL «порт занят»** → compose публикует его на 5433, локальные скрипты ходят туда же (дефолт в `app/config.py`)
 - **GigaChat 401** → перевыпустить credentials, они живут ограниченное время
 - **Парсер вернул 0 документов** → сайт мог поменять вёрстку, посмотри HTML вручную
 - **LLM возвращает не-JSON** → проверь промпт, добавь пример в few-shot
 - **Extraction precision упал** → см. цикл улучшения качества в `docs/PROMPTS.md`
+
+Известные блокировки источников (2026-07):
+- `tbank.ru`, `alfabank.ru` — обрывают TLS-хендшейк не-браузерным клиентам; нужен headless-браузер или прокси (парсер `html_press_center` готов)
+- `banki.ru` — JS-челлендж антибота вместо RSS
+- Frank Media переехал на `frankmedia.ru` (старый `frankrg.com/feed` — 404)
 
 ---
 
