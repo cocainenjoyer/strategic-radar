@@ -1,0 +1,37 @@
+# Конфиг скоринга (docs/SCORING.md). Веса заданы экспертно — калибровка
+# по обратной связи, обучаемый скоринг вне MVP.
+
+tactical_weights:
+  impact: 0.4
+  freshness: 0.2
+  credibility: 0.2
+  proximity: 0.2
+
+tactical_threshold: 0.6
+
+# Impact без числовой метрики — эвристики по типу сигнала
+impact_heuristics:
+  regulatory_related_theme: 0.7   # тема прямо в наших целях
+  regulatory_default: 0.4
+  m_and_a: 0.6
+  personnel: 0.2
+  default: 0.3
+
+# Масштаб разрыва метрики: |разрыв| >= max_gap → impact 1.0
+impact_max_gap: 5.0
+
+# Экспоненциальное затухание свежести: 0.03 → ~0.4 за 30 дней
+freshness_lambda: 0.03
+
+# Портфельный фильтр (грубая эвристика MVP)
+portfolio:
+  expected_inflow: 100.0
+  self_cannibalization_share: 0.4
+
+strategic_weights:
+  persistence: 0.35
+  duration: 0.2
+  source_agreement: 0.3
+  strategic_relevance: 0.15
+
+strategic_threshold: 0.7

@@ -38,7 +38,11 @@
       "Bash(.venv/bin/python -m scripts.test_parser --source-id frank_media --limit 1 --save)",
       "Bash(git commit -q -m 'T2.2: RSS-парсер + Frank Media end-to-end *)",
       "Bash(git commit -q -m 'T2.3: планировщик опроса источников *)",
-      "Bash(git commit -q -m 'T2.4-T2.7: Слой 2 и запись в граф *)"
+      "Bash(git commit -q -m 'T2.4-T2.7: Слой 2 и запись в граф *)",
+      "Bash(.venv/bin/pytest tests/test_tactical_scoring.py tests/test_tactical_scoring_graph.py -q)",
+      "Bash(.venv/bin/pytest tests/test_tactical_scoring.py::test_portfolio_negative_when_substitute_more_marginal -q)",
+      "Bash(git commit -q -m 'T2.8: тактический скоринг *)",
+      "Bash(echo \"exit=$?\")"
     ]
   }
 }
