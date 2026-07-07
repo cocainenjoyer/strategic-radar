@@ -15,7 +15,10 @@
       "Bash(git commit -q -m 'T1.2: клиенты Neo4j/PostgreSQL и /health *)",
       "Bash(.venv/bin/python -m scripts.init_schema)",
       "Bash(docker exec *)",
-      "Bash(git commit -q -m 'T1.3: схема Neo4j и PostgreSQL *)"
+      "Bash(git commit -q -m 'T1.3: схема Neo4j и PostgreSQL *)",
+      "Bash(.venv/bin/python -)",
+      "Bash(.venv/bin/python -m scripts.import_goals --file /private/tmp/claude-501/-Users-gunter-Desktop-starter-pack/73631cb9-d97a-4aff-886f-8e71a35889a0/scratchpad/goals_synthetic.xlsx)",
+      "Bash(git commit -q -m 'T1.4: импорт графа целей из Excel *)"
     ]
   }
 }
