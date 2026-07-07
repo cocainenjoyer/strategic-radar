@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(docker compose *)",
+      "Bash(lsof -nP -iTCP:5432 -sTCP:LISTEN)",
+      "Bash(sudo -n lsof -nP -iTCP:5432 -sTCP:LISTEN)",
+      "Bash(git add *)",
+      "Bash(git commit -q -m 'T1.1: инициализация репозитория *)"
+    ]
+  }
+}

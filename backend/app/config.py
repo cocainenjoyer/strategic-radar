@@ -1,0 +1,30 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # Базы данных
+    neo4j_uri: str = "bolt://localhost:7687"
+    neo4j_user: str = "neo4j"
+    neo4j_password: str = "changeme"
+    postgres_url: str = "postgresql+asyncpg://sr_user:changeme@localhost:5432/strategic_radar"
+    redis_url: str = "redis://localhost:6379/0"
+
+    # GigaChat
+    gigachat_credentials: str = ""
+    gigachat_scope: str = "GIGACHAT_API_PERS"
+    gigachat_model: str = "GigaChat-Pro"
+    gigachat_verify_ssl: bool = False
+
+    # Приложение
+    app_env: str = "development"
+    log_level: str = "INFO"
+    cors_origins: str = "http://localhost:5173"
+
+    # Пороги скоринга
+    tactical_threshold: float = 0.6
+    strategic_threshold: float = 0.7
+
+
+settings = Settings()
