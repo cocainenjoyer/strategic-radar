@@ -81,6 +81,35 @@ class GigaChatEmbedder:
         return vectors
 
 
+class LocalEmbedder:
+    """Локальная модель sentence-transformers — вариант без GigaChat
+    (docs/ROADMAP.md T1.5). Требует extra: pip install -e '.[local-embeddings]'.
+    """
+
+    def __init__(self, model_name: str = "paraphrase-multilingual-MiniLM-L12-v2") -> None:
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError as exc:
+            raise RuntimeError(
+                "sentence-transformers не установлен — "
+                "uv pip install -e '.[local-embeddings]'"
+            ) from exc
+        self._model = SentenceTransformer(model_name)
+        log.info("local_embedder_loaded", model=model_name)
+
+    async def embed(self, texts: list[str]) -> list[list[float]]:
+        vectors = await asyncio.to_thread(self._model.encode, texts)
+        return [list(map(float, v)) for v in vectors]
+
+
+def default_embedder() -> Embedder:
+    """GigaChat при наличии креденшелов, иначе локальная модель."""
+    if settings.gigachat_credentials:
+        return GigaChatEmbedder()
+    log.warning("no_gigachat_credentials_using_local_embedder")
+    return LocalEmbedder()
+
+
 def cosine_similarity_matrix(a: list[list[float]], b: list[list[float]]) -> np.ndarray:
     """Матрица косинусных близостей len(a) x len(b)."""
     mat_a = np.asarray(a, dtype=np.float64)

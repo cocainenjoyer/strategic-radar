@@ -57,7 +57,8 @@ sources:
 
   - id: frank_media
     name: Frank Media
-    url: https://frankrg.com/feed
+    # Обновлено 2026-07-07: сайт переехал, старый url https://frankrg.com/feed отдаёт 404
+    url: https://frankmedia.ru/feed
     source_type: industry_media
     credibility: 0.8
     parser: rss
@@ -80,6 +81,8 @@ sources:
     fetch_interval_minutes: 180
 
   # ============ TELEGRAM ============
+  # Вырезано из MVP (решение техлида 2026-07-07). Конфиг оставлен для
+  # пост-MVP итераций; в data/seed/sources.yaml источник отсутствует.
 
   - id: tg_bankomania
     name: Банкомания (Telegram)

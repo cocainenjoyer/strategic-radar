@@ -22,8 +22,8 @@ import structlog
 
 from app.layer2_extract.embeddings import (
     Embedder,
-    GigaChatEmbedder,
     cosine_similarity_matrix,
+    default_embedder,
 )
 from app.layer3_graph.neo4j_client import neo4j_client
 
@@ -31,6 +31,8 @@ log = structlog.get_logger()
 
 REPO_ROOT = Path(__file__).parents[2]
 DEFAULT_CSV = REPO_ROOT / "data" / "generated" / "goal_links_candidates.csv"
+# 0.75 по спеке — для GigaChat-эмбеддингов; локальная MiniLM даёт более
+# низкие абсолютные близости, для неё рабочий порог ~0.5 (--threshold)
 DEFAULT_THRESHOLD = 0.75
 
 CSV_COLUMNS = ["goal_b1", "goal_b1_name", "goal_b", "goal_b_name", "similarity", "confirmed"]
@@ -145,7 +147,7 @@ async def main() -> None:
     args = parser.parse_args()
 
     if args.stage == "propose":
-        await stage_propose(args.csv, args.threshold, GigaChatEmbedder())
+        await stage_propose(args.csv, args.threshold, default_embedder())
     else:
         await stage_apply(args.csv)
     await neo4j_client.close()

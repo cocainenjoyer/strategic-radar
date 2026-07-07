@@ -29,6 +29,10 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# Локальные эмбеддинги вместо GigaChat (T1.5): тяжёлая зависимость, ставится отдельно
+local-embeddings = [
+    "sentence-transformers>=3.0",
+]
 dev = [
     "pytest>=8.2",
     "pytest-asyncio>=0.23",

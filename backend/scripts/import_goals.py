@@ -24,7 +24,7 @@ REPO_ROOT = Path(__file__).parents[2]
 DEFAULT_FILE = REPO_ROOT / "data" / "raw" / "goals_export.xlsx"
 
 REQUIRED_COLUMNS = {
-    "emp_code", "fio", "post", "entity", "department",
+    "emp_code", "fio", "post", "department",
     "goal_id", "goal_name", "goal_type", "goal_weight",
     "key_result_id", "key_result_name", "result_plan", "result_fact", "prozt_fact",
 }
@@ -40,6 +40,14 @@ def load_frame(path: Path) -> pd.DataFrame:
     missing = REQUIRED_COLUMNS - set(df.columns)
     if missing:
         raise ValueError(f"В выгрузке нет колонок: {sorted(missing)}")
+    # Спека (DATA_SCHEMA.md) описывает уровень в колонке entity, но в реальной
+    # выгрузке entity пустая, а уровень лежит в board — поддерживаем обе
+    if "entity" not in df.columns:
+        df["entity"] = pd.NA
+    if "board" in df.columns:
+        df["entity"] = df["entity"].fillna(df["board"])
+    if df["entity"].isna().all():
+        raise ValueError("Ни entity, ни board не заполнены — неоткуда взять уровень")
     return df
 
 

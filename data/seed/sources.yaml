@@ -71,15 +71,5 @@ sources:
     fetch_interval_minutes: 60
     enabled: false
 
-  # ============ TELEGRAM (T3.1) ============
-
-  - id: tg_bankomania
-    name: Банкомания (Telegram)
-    url: https://t.me/bankomania
-    source_type: telegram_channel
-    credibility: 0.5
-    parser: telegram
-    fetch_interval_minutes: 60
-    enabled: false
-    parser_config:
-      channel_username: "bankomania"
+  # Telegram-канал вырезан из MVP (решение техлида 2026-07-07):
+  # вернуть при необходимости — см. docs/SOURCES.md, парсер telethon
