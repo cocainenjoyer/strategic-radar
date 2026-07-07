@@ -21,7 +21,13 @@
       "Bash(git commit -q -m 'T1.4: импорт графа целей из Excel *)",
       "Bash(.venv/bin/pytest tests/test_link_goals.py -q)",
       "Bash(.venv/bin/python -m scripts.link_goals_across_levels --stage=apply)",
-      "Bash(git commit -q -m 'T1.5: восстановление CONTRIBUTES_TO между уровнями *)"
+      "Bash(git commit -q -m 'T1.5: восстановление CONTRIBUTES_TO между уровнями *)",
+      "Bash(.venv/bin/pytest tests/ -q)",
+      "Bash(.venv/bin/pytest tests/test_sync_detector.py -v -rs)",
+      "Bash(sed -i '' 's/    \"mypy>=1.10\",/    \"mypy>=1.10\",\\\\n    \"pandas-stubs>=2.2\",/' pyproject.toml)",
+      "Bash(.venv/bin/uv pip *)",
+      "Bash(uv pip *)",
+      "Bash(git commit -q -m 'T1.6: три детектора рассинхрона + тесты *)"
     ]
   }
 }

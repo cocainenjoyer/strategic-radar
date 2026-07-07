@@ -73,7 +73,7 @@ async def import_goals(df: pd.DataFrame) -> dict[str, int]:
             counts["managers"] += 1
 
         # Шаг 3: цели (дедупликация по goal_id — у цели несколько строк-КР)
-        for goal_id, group in df.groupby("goal_id"):
+        for _, group in df.groupby("goal_id"):
             row = group.iloc[0]
             await session.run(
                 """
@@ -84,7 +84,7 @@ async def import_goals(df: pd.DataFrame) -> dict[str, int]:
                 MERGE (m:Manager {emp_code: $emp_code})
                 MERGE (m)-[:OWNS_GOAL]->(g)
                 """,
-                goal_id=int(goal_id),
+                goal_id=int(row["goal_id"]),
                 name=_opt(row["goal_name"]),
                 goal_type=_opt(row["goal_type"]),
                 level=str(row["entity"]),
