@@ -46,9 +46,17 @@ class FakeLLM:
     def __init__(self, responses: list[str]) -> None:
         self._responses = responses
         self.calls: list[str] = []
+        self.operations: list[str] = []
 
-    async def chat(self, prompt: str, temperature: float = 0.1) -> str:
+    async def chat(
+        self,
+        prompt: str,
+        temperature: float = 0.1,
+        operation: str = "chat",
+        correlation_id: str | None = None,
+    ) -> str:
         self.calls.append(prompt)
+        self.operations.append(operation)
         return self._responses[len(self.calls) - 1]
 
 

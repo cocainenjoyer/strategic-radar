@@ -77,7 +77,13 @@ async def test_generate_with_llm_valid_json() -> None:
     }
 
     class FakeLLM:
-        async def chat(self, prompt: str, temperature: float = 0.1) -> str:
+        async def chat(
+            self,
+            prompt: str,
+            temperature: float = 0.1,
+            operation: str = "chat",
+            correlation_id: str | None = None,
+        ) -> str:
             return json.dumps(payload, ensure_ascii=False)
 
     rec = await generate_recommendation(_threat(0.8), FakeLLM())
@@ -87,7 +93,13 @@ async def test_generate_with_llm_valid_json() -> None:
 
 async def test_generate_falls_back_to_template_on_garbage() -> None:
     class BrokenLLM:
-        async def chat(self, prompt: str, temperature: float = 0.1) -> str:
+        async def chat(
+            self,
+            prompt: str,
+            temperature: float = 0.1,
+            operation: str = "chat",
+            correlation_id: str | None = None,
+        ) -> str:
             return "не json"
 
     rec = await generate_recommendation(_threat(0.8), BrokenLLM())

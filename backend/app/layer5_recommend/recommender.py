@@ -122,7 +122,12 @@ async def generate_recommendation(
             f"{prompt}\n\n## Ошибка предыдущей попытки\n\n{last_error}\n"
             "Исправь и верни строго JSON по схеме."
         )
-        response = await llm.chat(current, temperature=RECOMMEND_TEMPERATURE)
+        response = await llm.chat(
+            current,
+            temperature=RECOMMEND_TEMPERATURE,
+            operation="recommend",
+            correlation_id=threat.signal_id,
+        )
         try:
             return Recommendation.model_validate(json.loads(_strip_json(response)))
         except Exception as exc:

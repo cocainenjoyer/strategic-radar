@@ -6,6 +6,7 @@
 """
 
 import asyncio
+import time
 from typing import Protocol
 
 import numpy as np
@@ -13,6 +14,7 @@ import structlog
 from gigachat import GigaChat
 
 from app.config import settings
+from app.layer2_extract.usage import estimate_tokens, record_usage
 
 log = structlog.get_logger()
 
@@ -39,14 +41,39 @@ class GigaChatEmbedder:
             for start in range(0, len(texts), BATCH_SIZE):
                 batch = texts[start : start + BATCH_SIZE]
                 for attempt in range(1, MAX_RETRIES + 1):
+                    started = time.monotonic()
                     try:
                         response = await client.aembeddings(
                             texts=batch, model=settings.gigachat_embeddings_model
                         )
                         vectors.extend([item.embedding for item in response.data])
+                        api_tokens = [
+                            item.usage.prompt_tokens
+                            for item in response.data
+                            if item.usage is not None
+                        ]
+                        await record_usage(
+                            operation="embeddings",
+                            model=settings.gigachat_embeddings_model,
+                            prompt_tokens=(
+                                sum(api_tokens)
+                                if api_tokens
+                                else sum(estimate_tokens(t) for t in batch)
+                            ),
+                            latency_sec=round(time.monotonic() - started, 2),
+                            is_estimate=not api_tokens,
+                            correlation_id=f"batch:{len(batch)} texts",
+                        )
                         break
-                    except Exception:
+                    except Exception as exc:
                         if attempt == MAX_RETRIES:
+                            await record_usage(
+                                operation="embeddings",
+                                model=settings.gigachat_embeddings_model,
+                                prompt_tokens=sum(estimate_tokens(t) for t in batch),
+                                is_estimate=True,
+                                error=f"{type(exc).__name__}: {exc}"[:500],
+                            )
                             raise
                         delay = 2**attempt
                         log.warning("embeddings_retry", attempt=attempt, delay=delay)

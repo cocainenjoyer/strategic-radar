@@ -44,7 +44,8 @@
       "Bash(git commit -q -m 'T2.8: тактический скоринг *)",
       "Bash(echo \"exit=$?\")",
       "Bash(.venv/bin/python -m scripts.demo_tactical)",
-      "Bash(git commit -q -m 'T2.9-T2.10: рекомендации и REST API тактического контура *)"
+      "Bash(git commit -q -m 'T2.9-T2.10: рекомендации и REST API тактического контура *)",
+      "Bash(.venv/bin/python -m scripts.demo_llm_usage)"
     ]
   }
 }

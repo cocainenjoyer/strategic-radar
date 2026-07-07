@@ -63,14 +63,19 @@ async def extract(document: RawDocument, llm: LLMClient) -> ExtractionResult:
     last_error = ""
     for attempt in range(1 + VALIDATION_RETRIES):
         if attempt == 0:
-            response = await llm.chat(prompt, temperature=EXTRACT_TEMPERATURE)
+            current_prompt = prompt
         else:
-            retry_prompt = (
+            current_prompt = (
                 f"{prompt}\n\n## Ошибка предыдущей попытки\n\n"
                 f"Твой прошлый ответ не прошёл валидацию: {last_error}\n"
                 "Исправь и верни строго JSON по схеме."
             )
-            response = await llm.chat(retry_prompt, temperature=EXTRACT_TEMPERATURE)
+        response = await llm.chat(
+            current_prompt,
+            temperature=EXTRACT_TEMPERATURE,
+            operation="extract",
+            correlation_id=document.url,
+        )
         try:
             result = parse_extraction(response)
             log.info(
