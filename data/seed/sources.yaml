@@ -22,6 +22,8 @@ sources:
     credibility: 0.7
     parser: rss
     fetch_interval_minutes: 120
+    # 2026-07-07: отдаёт JS-челлендж антибота вместо RSS — нужен обход
+    # (headless-браузер) или договорённость; вне MVP
     enabled: false
 
   - id: rbc_finance
@@ -31,10 +33,13 @@ sources:
     credibility: 0.7
     parser: rss
     fetch_interval_minutes: 180
-    enabled: false
+    enabled: true
 
   # ============ ПРЕСС-РЕЛИЗЫ КОНКУРЕНТОВ (T3.1) ============
 
+  # 2026-07-07: tbank.ru и alfabank.ru обрывают TLS-хендшейк для
+  # не-браузерных клиентов — нужен headless-браузер или прокси. Парсер
+  # html_press_center готов, включить после решения вопроса доступа.
   - id: tbank_press
     name: Т-Банк — пресс-центр
     url: https://www.tbank.ru/about/news/
@@ -64,12 +69,15 @@ sources:
 
   - id: cbr_press
     name: ЦБ РФ — пресс-релизы
-    url: https://www.cbr.ru/press/event/
+    # 2026-07-07: вместо HTML-парсинга press/event используем официальный
+    # RSS (https://www.cbr.ru/development/RSS/); требует браузерных
+    # заголовков. Есть также /rss/eventrss (события и комментарии).
+    url: https://www.cbr.ru/rss/RssPress
     source_type: regulator_press
     credibility: 1.0
-    parser: html_press_center
+    parser: rss
     fetch_interval_minutes: 60
-    enabled: false
+    enabled: true
 
   # Telegram-канал вырезан из MVP (решение техлида 2026-07-07):
   # вернуть при необходимости — см. docs/SOURCES.md, парсер telethon

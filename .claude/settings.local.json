@@ -54,7 +54,19 @@
       "Bash(.venv/bin/pytest tests/test_trend_tests.py tests/test_strategic_scoring.py -q)",
       "Bash(.venv/bin/pytest tests/test_trend_tests.py::test_break_detected_after_level_shift -q)",
       "Bash(.venv/bin/pytest tests/test_trend_tests.py -q)",
-      "Bash(git commit -q -m 'T3.4-T3.6: тайм-серии, тренд-тесты, стратегический скоринг *)"
+      "Bash(git commit -q -m 'T3.4-T3.6: тайм-серии, тренд-тесты, стратегический скоринг *)",
+      "Bash(.venv/bin/python -m scripts.test_parser --source-id rbc_finance --limit 2 --save)",
+      "Bash(curl -s -L -m 20 -A \"Mozilla/5.0 \\(Macintosh; Intel Mac OS X 10_15_7\\) AppleWebKit/537.36\" \"https://www.cbr.ru/press/event/\" -o /private/tmp/claude-501/-Users-gunter-Desktop-starter-pack/73631cb9-d97a-4aff-886f-8e71a35889a0/scratchpad/cbr_list.html)",
+      "Bash(curl -s -L -m 20 -A \"Mozilla/5.0 \\(Macintosh; Intel Mac OS X 10_15_7\\) AppleWebKit/537.36\" \"https://www.cbr.ru/news/\" -o /private/tmp/claude-501/-Users-gunter-Desktop-starter-pack/73631cb9-d97a-4aff-886f-8e71a35889a0/scratchpad/cbr_news.html)",
+      "Bash(curl -s -L -m 20 -A \"Mozilla/5.0\" \"https://www.cbr.ru/rss/\")",
+      "Bash(.venv/bin/python -c ' *)",
+      "Bash(curl -s -m 20 -A \"Mozilla/5.0\" \"https://www.cbr.ru/common/scripts/main.min.js?v=v824551275\")",
+      "Bash(curl -s -m 20 -A \"Mozilla/5.0\" \"https://www.cbr.ru/news/eventandpress/\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code} %{content_type} size=%{size_download}\\\\n\" -m 20 -A \"Mozilla/5.0\" \"https://www.cbr.ru/news/eventandpress/\")",
+      "Bash(curl -s -m 30 -A \"Mozilla/5.0\" \"https://www.cbr.ru/common/scripts/main.min.js?v=v824551275\" -o /private/tmp/claude-501/-Users-gunter-Desktop-starter-pack/73631cb9-d97a-4aff-886f-8e71a35889a0/scratchpad/cbr_main.js)",
+      "Bash(curl -s -m 20 -A \"Mozilla/5.0\" \"https://www.cbr.ru/development/RSS/\")",
+      "Bash(.venv/bin/python -m scripts.test_parser --source-id cbr_press --limit 3 --save)",
+      "Bash(git commit -q -m 'T3.1: расширение источников до трёх работающих *)"
     ]
   }
 }

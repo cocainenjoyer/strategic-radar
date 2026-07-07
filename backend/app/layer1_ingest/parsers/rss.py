@@ -20,6 +20,15 @@ log = structlog.get_logger()
 REQUEST_TIMEOUT_SEC = 30
 MAX_RETRIES = 2
 
+# Без браузерных заголовков часть источников (ЦБ) отдаёт пустой ответ
+REQUEST_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+    ),
+    "Accept": "application/rss+xml, application/xml, text/xml, */*",
+}
+
 
 def _entry_date(entry: feedparser.FeedParserDict) -> date | None:
     parsed = entry.get("published_parsed") or entry.get("updated_parsed")
@@ -64,7 +73,7 @@ async def fetch_recent(source: SourceConfig) -> list[RawDocument]:
     for attempt in range(1, MAX_RETRIES + 2):
         try:
             async with httpx.AsyncClient(
-                timeout=REQUEST_TIMEOUT_SEC, follow_redirects=True
+                timeout=REQUEST_TIMEOUT_SEC, follow_redirects=True, headers=REQUEST_HEADERS
             ) as client:
                 response = await client.get(source.url)
                 response.raise_for_status()

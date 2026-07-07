@@ -12,12 +12,15 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from app.config import settings
 from app.layer1_ingest import repository
 from app.layer1_ingest.models import SourceConfig
-from app.layer1_ingest.parsers import rss
+from app.layer1_ingest.parsers import html_press_center, rss
 from app.layer1_ingest.sources import load_sources
 
 log = structlog.get_logger()
 
-PARSERS = {"rss": rss.fetch_recent}
+PARSERS = {
+    "rss": rss.fetch_recent,
+    "html_press_center": html_press_center.fetch_recent,
+}
 PIPELINE_INTERVAL_MINUTES = 5
 
 

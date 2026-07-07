@@ -9,13 +9,16 @@ import asyncio
 import structlog
 
 from app.layer1_ingest import repository
-from app.layer1_ingest.parsers import rss
+from app.layer1_ingest.parsers import html_press_center, rss
 from app.layer1_ingest.sources import load_sources
 from app.layer3_graph.postgres_client import postgres_client
 
 log = structlog.get_logger()
 
-PARSERS = {"rss": rss.fetch_recent}
+PARSERS = {
+    "rss": rss.fetch_recent,
+    "html_press_center": html_press_center.fetch_recent,
+}
 
 
 async def main() -> None:
