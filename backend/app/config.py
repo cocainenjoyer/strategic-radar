@@ -8,7 +8,8 @@ class Settings(BaseSettings):
     neo4j_uri: str = "bolt://localhost:7687"
     neo4j_user: str = "neo4j"
     neo4j_password: str = "changeme"
-    postgres_url: str = "postgresql+asyncpg://sr_user:changeme@localhost:5432/strategic_radar"
+    # 5433 — хост-порт compose-постгреса (5432 занят локальным PostgreSQL)
+    postgres_url: str = "postgresql+asyncpg://sr_user:changeme@localhost:5433/strategic_radar"
     redis_url: str = "redis://localhost:6379/0"
 
     # GigaChat
