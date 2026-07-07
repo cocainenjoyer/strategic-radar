@@ -14,6 +14,9 @@ from app.layer2_extract.extractor import extract
 from app.layer2_extract.gigachat_client import LLMClient
 from app.layer3_graph.postgres_client import postgres_client
 from app.layer3_graph.writer import write_extraction
+from app.layer4_analytics.tactical_scorer import score_signal
+from app.layer5_recommend.recommender import generate_recommendation
+from app.layer5_recommend.repository import save_recommendation
 
 log = structlog.get_logger()
 
@@ -55,7 +58,12 @@ async def process_pending(llm: LLMClient, limit: int = 10) -> dict[str, int]:
             continue
         try:
             extraction = await extract(document, llm)
-            await write_extraction(document, extraction, source)
+            signal_id = await write_extraction(document, extraction, source)
+            # Слой 4-5: скоринг и рекомендации по прошедшим порог угрозам
+            for threat in await score_signal(signal_id):
+                if threat.passed_threshold:
+                    recommendation = await generate_recommendation(threat, llm)
+                    await save_recommendation(threat, recommendation)
             async with postgres_client.engine.begin() as conn:
                 await conn.execute(_MARK_OK, {"id": row["id"]})
             counts["processed"] += 1

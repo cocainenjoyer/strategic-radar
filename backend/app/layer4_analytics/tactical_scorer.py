@@ -144,8 +144,10 @@ RETURN sig.type AS signal_type, sig.date AS signal_date,
        sig.theme_slugs AS theme_slugs,
        comp.canonical_name AS competitor,
        cprod.canonical_name AS competitor_product,
+       cprod.category AS competitor_category,
        coalesce(fact.value, cprod.rate) AS competitor_value,
        ourprod.canonical_name AS our_product,
+       ourprod.category AS our_category,
        ourprod.rate AS our_value, ourprod.polarity AS polarity,
        ourprod.margin AS our_margin,
        goal.goal_id AS goal_id, goal.name AS goal_name, goal.level AS goal_level,
@@ -171,8 +173,10 @@ RETURN sig.type AS signal_type, sig.date AS signal_date,
        sig.theme_slugs AS theme_slugs,
        comp.canonical_name AS competitor,
        cprod.canonical_name AS competitor_product,
+       cprod.category AS competitor_category,
        coalesce(fact.value, cprod.rate) AS competitor_value,
        ourprod.canonical_name AS our_product,
+       ourprod.category AS our_category,
        ourprod.rate AS our_value, ourprod.polarity AS polarity,
        ourprod.margin AS our_margin,
        goal.goal_id AS goal_id, goal.name AS goal_name, goal.level AS goal_level,
@@ -206,6 +210,20 @@ async def _portfolio(our_product: str, our_margin: float | None) -> PortfolioAna
     return PortfolioAnalysis(substitutes=substitutes, net_effect=round(net, 2), verdict=verdict)
 
 
+def _comparable_categories(a: str | None, b: str | None) -> bool:
+    """Сравнимы ли продукты: одна категория или одна группа из конфига.
+
+    Иначе ставка вклада конкурента «угрожала» бы нашему кредиту через
+    общий сегмент. Неизвестная категория считается сравнимой.
+    """
+    if a is None or b is None or a == b:
+        return True
+    for group in scoring_config().get("comparable_categories", []):
+        if a in group and b in group:
+            return True
+    return False
+
+
 async def score_signal(signal_id: str, now: date | None = None) -> list[ScoredThreat]:
     """Все пути сигнал→цель со скорингом; выше порога — passed_threshold."""
     now = now or date.today()
@@ -216,6 +234,8 @@ async def score_signal(signal_id: str, now: date | None = None) -> list[ScoredTh
 
     threats = []
     for row in rows:
+        if not _comparable_categories(row["competitor_category"], row["our_category"]):
+            continue
         signal_date = row["signal_date"].to_native()
         impact = compute_impact(
             competitor_value=row["competitor_value"],

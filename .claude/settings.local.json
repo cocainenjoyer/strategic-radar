@@ -42,7 +42,9 @@
       "Bash(.venv/bin/pytest tests/test_tactical_scoring.py tests/test_tactical_scoring_graph.py -q)",
       "Bash(.venv/bin/pytest tests/test_tactical_scoring.py::test_portfolio_negative_when_substitute_more_marginal -q)",
       "Bash(git commit -q -m 'T2.8: тактический скоринг *)",
-      "Bash(echo \"exit=$?\")"
+      "Bash(echo \"exit=$?\")",
+      "Bash(.venv/bin/python -m scripts.demo_tactical)",
+      "Bash(git commit -q -m 'T2.9-T2.10: рекомендации и REST API тактического контура *)"
     ]
   }
 }
