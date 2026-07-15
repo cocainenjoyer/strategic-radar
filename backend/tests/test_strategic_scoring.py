@@ -5,11 +5,14 @@ import random
 
 from app.layer4_analytics.strategic_scorer import (
     SourceTrend,
+    classify_addressing,
+    compute_business_impact,
     compute_duration,
+    compute_monotonic_signal,
     compute_persistence,
     compute_source_agreement,
     compute_strategic_relevance,
-    compute_trend_score,
+    compute_trend_strength,
 )
 from app.layer4_analytics.trend_tests import analyze_trend
 
@@ -60,13 +63,41 @@ def test_strategic_relevance_floor_and_cap() -> None:
     assert compute_strategic_relevance(15, 12) == 1.0  # cap
 
 
-def test_trend_score_weights() -> None:
-    assert math.isclose(compute_trend_score(1.0, 1.0, 1.0, 1.0), 1.0)
-    assert math.isclose(compute_trend_score(1.0, 0.0, 0.0, 0.0), 0.35)
+def test_monotonic_signal_weights() -> None:
+    assert math.isclose(compute_monotonic_signal(1.0, 1.0), 1.0)
+    assert math.isclose(compute_monotonic_signal(1.0, 0.0), 0.6)
 
 
-def test_long_steady_trend_passes_threshold() -> None:
-    """Сценарий SCORING.md: монотонный рост 20 месяцев → TrendScore > 0.7."""
+def test_trend_strength_from_monotonic() -> None:
+    # монотонный: persistence/duration высокие, structural=0, полное согласие
+    ts = compute_trend_strength(1.0, 1.0, 0.0, 1.0)
+    assert math.isclose(ts, 1.0)  # 0.5·max(1.0,0)+0.5·1.0
+
+
+def test_trend_strength_from_structural_break() -> None:
+    # монотонный сигнал слаб, но структурный сдвиг силён — сила тренда высока
+    ts = compute_trend_strength(0.1, 0.1, 1.0, 0.6)
+    # monotonic=0.1, combined=max(0.1,1.0)=1.0, ts=0.5·1.0+0.5·0.6=0.8
+    assert math.isclose(ts, 0.8)
+
+
+def test_business_impact_is_relevance() -> None:
+    assert compute_business_impact(0.42) == 0.42
+
+
+def test_classify_addressing_buckets() -> None:
+    # оба высоки → досье
+    assert classify_addressing(0.8, 0.6, 0.6, 0.3) == "briefing"
+    # тренд силён, но банку не важно → отраслевой контекст
+    assert classify_addressing(0.8, 0.1, 0.6, 0.3) == "industry_context"
+    # важно, но тренда нет → на расследование
+    assert classify_addressing(0.2, 0.6, 0.6, 0.3) == "investigate"
+    # ни то ни другое
+    assert classify_addressing(0.2, 0.1, 0.6, 0.3) == "none"
+
+
+def test_long_steady_trend_becomes_briefing() -> None:
+    """Сценарий SCORING.md: монотонный рост 20 месяцев + связь с целью → досье."""
     values = [10 + 1.5 * i + random.Random(42).uniform(-0.5, 0.5) for i in range(20)]
     analysis = analyze_trend(values)
     persistence = compute_persistence(analysis)
@@ -77,17 +108,19 @@ def test_long_steady_trend_passes_threshold() -> None:
             SourceTrend(source_type="industry_media", trend="increasing", p_value=0.01),
         ]
     )
-    relevance = compute_strategic_relevance(2, 12)
-    score = compute_trend_score(persistence, duration, agreement, relevance)
-    assert score > 0.7
+    trend_strength = compute_trend_strength(persistence, duration, 0.0, agreement)
+    business_impact = compute_business_impact(compute_strategic_relevance(2, 12))
+    assert trend_strength >= 0.6
+    assert classify_addressing(trend_strength, business_impact, 0.6, 0.3) == "briefing"
 
 
-def test_noise_does_not_pass_threshold() -> None:
+def test_noise_does_not_become_briefing() -> None:
     rng = random.Random(7)
     values = [10 + rng.uniform(-2, 2) for _ in range(20)]
     values[12] = 40
     analysis = analyze_trend(values)
     persistence = compute_persistence(analysis)
     duration = compute_duration(analysis.months_since_break, analysis.total_months)
-    score = compute_trend_score(persistence, duration, 0.0, 0.3)
-    assert score < 0.7
+    trend_strength = compute_trend_strength(persistence, duration, 0.0, 0.0)
+    business_impact = compute_business_impact(0.3)
+    assert classify_addressing(trend_strength, business_impact, 0.6, 0.3) != "briefing"

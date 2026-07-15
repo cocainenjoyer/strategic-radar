@@ -59,6 +59,23 @@ async def seed() -> None:
         slug=DEMO_SLUG,
         name=DEMO_NAME,
     )
+    # Связываем демо-тему с одной реальной целью уровня B, иначе BusinessImpact=0
+    # и досье не пройдёт шлюз значимости (T3.14). Берём любую цель уровня B.
+    await neo4j_client.execute_write(
+        """
+        MATCH (g:Goal {level: 'B'}) WITH g LIMIT 1
+        MATCH (t:MarketTheme {slug: $slug})
+        MERGE (t)-[:RELATES_TO]->(g)
+        """,
+        slug=DEMO_SLUG,
+    )
+    linked = await neo4j_client.execute_read(
+        "MATCH (:MarketTheme {slug: $slug})-[:RELATES_TO]->(g:Goal {level: 'B'}) "
+        "RETURN count(g) AS n",
+        slug=DEMO_SLUG,
+    )
+    if not linked or linked[0]["n"] == 0:
+        log.warning("demo_no_b_goal_to_link", hint="сначала импортируй граф целей")
     rng = random.Random(2026)
     async with postgres_client.engine.begin() as conn:
         for back in range(MONTHS - 1, -1, -1):
@@ -89,6 +106,10 @@ async def seed() -> None:
         theme_slug=DEMO_SLUG,
         score_fields={
             "trend_score": score.trend_score,
+            "trend_strength": score.trend_strength,
+            "business_impact": score.business_impact,
+            "structural_break_score": score.structural_break_score,
+            "addressing": score.addressing,
             "persistence": score.persistence,
             "duration": score.duration,
             "source_agreement": score.source_agreement,

@@ -10,6 +10,8 @@ export interface BriefingPreview {
   created_at: string;
   theme: ThemeRef;
   trend_score: number;
+  trend_strength: number | null;
+  business_impact: number | null;
   duration_months: number | null;
   sen_slope: number | null;
   related_b_goal_names: string[];
@@ -32,11 +34,15 @@ export interface BriefingDetails {
   created_at: string;
   theme: ThemeRef;
   trend_score: number;
+  trend_strength: number | null;
+  business_impact: number | null;
+  addressing: string | null;
   score_breakdown: {
     persistence: number | null;
     duration: number | null;
     source_agreement: number | null;
     strategic_relevance: number | null;
+    structural_break_score: number | null;
   };
   trend_stats: {
     mann_kendall_p: number | null;

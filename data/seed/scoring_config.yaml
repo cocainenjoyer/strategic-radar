@@ -44,3 +44,16 @@ strategic_weights:
   strategic_relevance: 0.15
 
 strategic_threshold: 0.7
+
+# T3.14: TrendScore разделён на две независимые оси (STRATEGIC_V2.md §4).
+# TrendStrength — есть ли тренд в мире; BusinessImpact — важен ли он банку.
+# Досье формируется, только если ОБА выше своих порогов.
+# min_business_impact = 0.3 (в MD было 0.5): BusinessImpact = StrategicRelevance,
+# а её формула max(0.3, matched_B/total_B) почти всегда даёт 0.3 (ни одна тема
+# не задевает половину всех целей уровня B). Порог 0.5 сделал бы шлюз значимости
+# недостижимым. 0.3 = «тема связана хотя бы с одной целью уровня B».
+# TODO: продуктовое решение — пересмотреть формулу StrategicRelevance и порог
+# вместе с техлидом (веса экспертные, калибровка на реальных данных).
+strategic_thresholds:
+  min_trend_strength: 0.6
+  min_business_impact: 0.3

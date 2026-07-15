@@ -1,7 +1,13 @@
-"""Стратегический скоринг тренда (T3.6). Формула — docs/SCORING.md.
+"""Стратегический скоринг тренда (T3.6 + T3.14). Формула — docs/SCORING.md,
+разделение — STRATEGIC_V2.md §4.
 
-TrendScore = w1·Persistence + w2·Duration + w3·SourceAgreement
-           + w4·StrategicRelevance
+Две независимые оси вместо единого TrendScore:
+- TrendStrength = 0.5·max(monotonic, structural) + 0.5·SourceAgreement
+  (насколько тренд реален в мире), где monotonic = 0.6·Persistence + 0.4·Duration,
+  structural = ChangePoint score;
+- BusinessImpact = StrategicRelevance (насколько тренд важен банку).
+Досье формируется, только если ОБЕ выше своих порогов. trend_score
+(произведение осей) остаётся как приоритет сортировки и обратная совместимость.
 
 Скоринг перевёрнут относительно тактического: награждаются старые,
 медленные, устойчивые движения. Чистые функции отделены от оркестратора.
@@ -14,6 +20,10 @@ import structlog
 from pydantic import BaseModel
 
 from app.layer3_graph.neo4j_client import neo4j_client
+from app.layer4_analytics.change_point import (
+    combined_trend_signal,
+    compute_structural_break,
+)
 from app.layer4_analytics.tactical_scorer import scoring_config
 from app.layer4_analytics.time_series import build_series, build_series_by_source
 from app.layer4_analytics.trend_tests import (
@@ -38,11 +48,20 @@ class SourceTrend(BaseModel):
 
 class StrategicScore(BaseModel):
     theme_slug: str
+    # Две оси T3.14
+    trend_strength: float
+    business_impact: float
+    # Приоритет/легаси: произведение осей
     trend_score: float
+    addressing: str  # briefing | industry_context | investigate | none
+    # Разбор факторов
     persistence: float
     duration: float
     source_agreement: float
     strategic_relevance: float
+    monotonic_signal: float
+    structural_break_score: float
+    structural_break_index: int | None
     passed_threshold: bool
     analysis: TrendAnalysis
     source_trends: list[SourceTrend]
@@ -84,16 +103,54 @@ def compute_strategic_relevance(matched_b_goals: int, total_b_goals: int) -> flo
     return max(0.3, min(matched_b_goals / total_b_goals, 1.0))
 
 
-def compute_trend_score(
-    persistence: float, duration: float, source_agreement: float, strategic_relevance: float
+def compute_monotonic_signal(persistence: float, duration: float) -> float:
+    """Сигнал монотонного тренда (STRATEGIC_V2.md §4)."""
+    return 0.6 * persistence + 0.4 * duration
+
+
+def compute_trend_strength(
+    persistence: float,
+    duration: float,
+    structural_break_score: float,
+    source_agreement: float,
 ) -> float:
-    weights = scoring_config()["strategic_weights"]
-    return float(
-        weights["persistence"] * persistence
-        + weights["duration"] * duration
-        + weights["source_agreement"] * source_agreement
-        + weights["strategic_relevance"] * strategic_relevance
-    )
+    """Объективная сила тренда: есть ли он в данных вообще.
+
+    Максимум из монотонного и структурного сигнала (любой сценарий ловится),
+    усреднённый с согласованностью независимых источников.
+    """
+    monotonic = compute_monotonic_signal(persistence, duration)
+    combined = combined_trend_signal(monotonic, structural_break_score)
+    return float(0.5 * combined + 0.5 * source_agreement)
+
+
+def compute_business_impact(strategic_relevance: float) -> float:
+    """Значимость тренда для банка — обход графа целей (уже посчитан)."""
+    return strategic_relevance
+
+
+def classify_addressing(
+    trend_strength: float,
+    business_impact: float,
+    min_trend_strength: float,
+    min_business_impact: float,
+) -> str:
+    """Корзина адресации по двум осям (STRATEGIC_V2.md §4).
+
+    briefing — оба высоки: досье стратегу.
+    industry_context — тренд сильный, но нас не касается: отраслевой контекст.
+    investigate — важно, но данных/сигнала нет: подсветить для расследования.
+    none — ни то ни другое.
+    """
+    strong = trend_strength >= min_trend_strength
+    important = business_impact >= min_business_impact
+    if strong and important:
+        return "briefing"
+    if strong:
+        return "industry_context"
+    if important:
+        return "investigate"
+    return "none"
 
 
 # ---------- Оркестратор ----------
@@ -135,19 +192,34 @@ async def score_theme(
     duration = compute_duration(analysis.months_since_break, analysis.total_months)
     source_agreement = compute_source_agreement(source_trends)
     strategic_relevance = compute_strategic_relevance(len(related), total_b)
-    trend_score = compute_trend_score(
-        persistence, duration, source_agreement, strategic_relevance
+
+    structural = compute_structural_break(values)
+    monotonic = compute_monotonic_signal(persistence, duration)
+    trend_strength = compute_trend_strength(
+        persistence, duration, structural.score, source_agreement
     )
-    threshold = float(scoring_config()["strategic_threshold"])
+    business_impact = compute_business_impact(strategic_relevance)
+    trend_score = trend_strength * business_impact
+
+    thresholds = scoring_config()["strategic_thresholds"]
+    min_ts = float(thresholds["min_trend_strength"])
+    min_bi = float(thresholds["min_business_impact"])
+    addressing = classify_addressing(trend_strength, business_impact, min_ts, min_bi)
 
     score = StrategicScore(
         theme_slug=theme_slug,
+        trend_strength=round(trend_strength, 4),
+        business_impact=round(business_impact, 4),
         trend_score=round(trend_score, 4),
+        addressing=addressing,
         persistence=round(persistence, 4),
         duration=round(duration, 4),
         source_agreement=round(source_agreement, 4),
         strategic_relevance=round(strategic_relevance, 4),
-        passed_threshold=trend_score >= threshold,
+        monotonic_signal=round(monotonic, 4),
+        structural_break_score=structural.score,
+        structural_break_index=structural.break_index,
+        passed_threshold=addressing == "briefing",
         analysis=analysis,
         source_trends=source_trends,
         related_b_goals=[dict(r) for r in related],
@@ -155,7 +227,8 @@ async def score_theme(
     log.info(
         "theme_scored",
         theme=theme_slug,
-        trend_score=score.trend_score,
-        passed=score.passed_threshold,
+        trend_strength=score.trend_strength,
+        business_impact=score.business_impact,
+        addressing=addressing,
     )
     return score

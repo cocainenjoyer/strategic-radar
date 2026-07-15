@@ -24,6 +24,8 @@ class BriefingPreview(BaseModel):
     created_at: datetime
     theme: ThemeRef
     trend_score: float
+    trend_strength: float | None
+    business_impact: float | None
     duration_months: int | None
     sen_slope: float | None
     related_b_goal_names: list[str]
@@ -41,6 +43,7 @@ class ScoreBreakdown(BaseModel):
     duration: float | None
     source_agreement: float | None
     strategic_relevance: float | None
+    structural_break_score: float | None
 
 
 class SourceAgreementDetail(BaseModel):
@@ -74,6 +77,9 @@ class BriefingDetails(BaseModel):
     created_at: datetime
     theme: ThemeRef
     trend_score: float
+    trend_strength: float | None
+    business_impact: float | None
+    addressing: str | None
     score_breakdown: ScoreBreakdown
     trend_stats: TrendStats
     narrative: dict[str, Any]
@@ -128,6 +134,8 @@ async def briefings(
                     name=names.get(row["theme_slug"], row["theme_slug"]),
                 ),
                 trend_score=row["trend_score"],
+                trend_strength=row["trend_strength"],
+                business_impact=row["business_impact"],
                 duration_months=row["duration_months"],
                 sen_slope=row["sen_slope"],
                 related_b_goal_names=[g.get("name") for g in related if g.get("name")],
@@ -153,11 +161,15 @@ async def briefing_details(briefing_id: str) -> BriefingDetails:
             slug=row["theme_slug"], name=names.get(row["theme_slug"], row["theme_slug"])
         ),
         trend_score=row["trend_score"],
+        trend_strength=row["trend_strength"],
+        business_impact=row["business_impact"],
+        addressing=row["addressing"],
         score_breakdown=ScoreBreakdown(
             persistence=row["persistence"],
             duration=row["duration"],
             source_agreement=row["source_agreement"],
             strategic_relevance=row["strategic_relevance"],
+            structural_break_score=row["structural_break_score"],
         ),
         trend_stats=TrendStats(
             mann_kendall_p=row["mann_kendall_p"],

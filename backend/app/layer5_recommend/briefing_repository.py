@@ -13,13 +13,15 @@ log = structlog.get_logger()
 _INSERT = text(
     """
     INSERT INTO strategic_briefings
-      (theme_slug, trend_score, persistence, duration, source_agreement,
-       strategic_relevance, mann_kendall_p, sen_slope, duration_months,
-       related_b_goals, narrative, time_series_snapshot)
+      (theme_slug, trend_score, trend_strength, business_impact,
+       structural_break_score, addressing, persistence, duration,
+       source_agreement, strategic_relevance, mann_kendall_p, sen_slope,
+       duration_months, related_b_goals, narrative, time_series_snapshot)
     VALUES
-      (:theme_slug, :trend_score, :persistence, :duration, :source_agreement,
-       :strategic_relevance, :mann_kendall_p, :sen_slope, :duration_months,
-       :related_b_goals, :narrative, :time_series_snapshot)
+      (:theme_slug, :trend_score, :trend_strength, :business_impact,
+       :structural_break_score, :addressing, :persistence, :duration,
+       :source_agreement, :strategic_relevance, :mann_kendall_p, :sen_slope,
+       :duration_months, :related_b_goals, :narrative, :time_series_snapshot)
     RETURNING id
     """
 )
@@ -39,8 +41,9 @@ _LIST_WHERE = """
 
 _LIST = text(
     f"""
-    SELECT id, theme_slug, trend_score, sen_slope, duration_months,
-           related_b_goals, narrative, created_at, status
+    SELECT id, theme_slug, trend_score, trend_strength, business_impact,
+           sen_slope, duration_months, related_b_goals, narrative,
+           created_at, status
     FROM strategic_briefings
     {_LIST_WHERE}
     ORDER BY created_at DESC

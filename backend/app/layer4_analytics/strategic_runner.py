@@ -51,6 +51,10 @@ async def run_strategic_analysis(window_months: int = WINDOW_MONTHS) -> dict[str
             theme_slug=slug,
             score_fields={
                 "trend_score": score.trend_score,
+                "trend_strength": score.trend_strength,
+                "business_impact": score.business_impact,
+                "structural_break_score": score.structural_break_score,
+                "addressing": score.addressing,
                 "persistence": score.persistence,
                 "duration": score.duration,
                 "source_agreement": score.source_agreement,
