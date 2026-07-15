@@ -68,6 +68,23 @@ def test_build_prompt_substitutes_placeholders() -> None:
     assert "Т-Банк объявил о повышении" in prompt
 
 
+def test_build_prompt_truncates_long_raw_text() -> None:
+    from app.layer2_extract.extractor import MAX_RAW_TEXT_CHARS
+
+    long_doc = DOCUMENT.model_copy(
+        update={"raw_text": "а" * (MAX_RAW_TEXT_CHARS + 5000) + "ХВОСТ"}
+    )
+    prompt = build_prompt(long_doc)
+    assert "ХВОСТ" not in prompt  # хвост обрезан
+    # тело обрезано до порога (плюс небольшой оверхед самого шаблона промпта)
+    assert MAX_RAW_TEXT_CHARS <= prompt.count("а") < MAX_RAW_TEXT_CHARS + 500
+
+
+def test_build_prompt_keeps_short_raw_text() -> None:
+    prompt = build_prompt(DOCUMENT)
+    assert DOCUMENT.raw_text in prompt  # короткий текст не обрезается
+
+
 async def test_extract_valid_first_try() -> None:
     llm = FakeLLM([VALID_RESPONSE])
     result = await extract(DOCUMENT, llm)

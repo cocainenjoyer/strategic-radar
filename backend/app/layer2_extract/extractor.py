@@ -25,6 +25,11 @@ THEMES_FILE = SEED_DIR / "themes.yaml"
 VALIDATION_RETRIES = 2
 EXTRACT_TEMPERATURE = 0.1
 
+# Значимый сигнал пресс-релиза/новости почти всегда в первых абзацах.
+# Обрезаем длинный хвост, чтобы ограничить расход токенов на извлечение:
+# 8000 символов ≈ 2.6к токенов на текст документа (см. usage.CHARS_PER_TOKEN).
+MAX_RAW_TEXT_CHARS = 8000
+
 
 class ExtractionError(Exception):
     """Ответ LLM так и не прошёл валидацию после всех ретраев."""
@@ -37,12 +42,21 @@ def _themes_list() -> str:
 
 
 def build_prompt(document: RawDocument) -> str:
+    raw_text = document.raw_text
+    if len(raw_text) > MAX_RAW_TEXT_CHARS:
+        log.info(
+            "raw_text_truncated",
+            url=document.url,
+            original_chars=len(raw_text),
+            kept_chars=MAX_RAW_TEXT_CHARS,
+        )
+        raw_text = raw_text[:MAX_RAW_TEXT_CHARS]
     template = PROMPT_FILE.read_text()
     return (
         template.replace("{{THEMES_LIST}}", _themes_list())
         .replace("{{DOCUMENT_DATE}}", str(document.date_published or "неизвестна"))
         .replace("{{DOCUMENT_SOURCE}}", document.source_id)
-        .replace("{{DOCUMENT_TEXT}}", f"{document.title}\n\n{document.raw_text}")
+        .replace("{{DOCUMENT_TEXT}}", f"{document.title}\n\n{raw_text}")
     )
 
 

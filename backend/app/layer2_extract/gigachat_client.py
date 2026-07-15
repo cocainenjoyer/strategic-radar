@@ -14,7 +14,7 @@ from gigachat import GigaChat
 from gigachat.models import Chat, Messages, MessagesRole
 
 from app.config import settings
-from app.layer2_extract.usage import estimate_tokens, record_usage
+from app.layer2_extract.usage import enforce_budget, estimate_tokens, record_usage
 
 log = structlog.get_logger()
 
@@ -45,6 +45,9 @@ class GigaChatClient:
         operation: str = "chat",
         correlation_id: str | None = None,
     ) -> str:
+        # Проверка бюджета до вызова: при превышении — BudgetExceededError,
+        # вызывающий код уходит в шаблонный fallback (usage.enforce_budget).
+        await enforce_budget(estimate_tokens(prompt), operation)
         payload = Chat(
             messages=[Messages(role=MessagesRole.USER, content=prompt)],
             model=settings.gigachat_model,

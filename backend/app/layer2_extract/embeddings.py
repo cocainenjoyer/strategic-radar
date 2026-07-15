@@ -14,7 +14,7 @@ import structlog
 from gigachat import GigaChat
 
 from app.config import settings
-from app.layer2_extract.usage import estimate_tokens, record_usage
+from app.layer2_extract.usage import enforce_budget, estimate_tokens, record_usage
 
 log = structlog.get_logger()
 
@@ -40,6 +40,11 @@ class GigaChatEmbedder:
         ) as client:
             for start in range(0, len(texts), BATCH_SIZE):
                 batch = texts[start : start + BATCH_SIZE]
+                # Проверка бюджета до вызова API — при превышении
+                # BudgetExceededError, вызывающий код обрабатывает сам.
+                await enforce_budget(
+                    sum(estimate_tokens(t) for t in batch), "embeddings"
+                )
                 for attempt in range(1, MAX_RETRIES + 1):
                     started = time.monotonic()
                     try:

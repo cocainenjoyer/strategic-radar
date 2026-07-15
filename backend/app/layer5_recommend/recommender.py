@@ -13,6 +13,7 @@ import structlog
 from pydantic import BaseModel, Field
 
 from app.layer2_extract.gigachat_client import LLMClient
+from app.layer2_extract.usage import BudgetExceededError
 from app.layer4_analytics.tactical_scorer import ScoredThreat
 
 log = structlog.get_logger()
@@ -122,12 +123,17 @@ async def generate_recommendation(
             f"{prompt}\n\n## Ошибка предыдущей попытки\n\n{last_error}\n"
             "Исправь и верни строго JSON по схеме."
         )
-        response = await llm.chat(
-            current,
-            temperature=RECOMMEND_TEMPERATURE,
-            operation="recommend",
-            correlation_id=threat.signal_id,
-        )
+        try:
+            response = await llm.chat(
+                current,
+                temperature=RECOMMEND_TEMPERATURE,
+                operation="recommend",
+                correlation_id=threat.signal_id,
+            )
+        except BudgetExceededError:
+            log.warning("recommendation_budget_exceeded_using_template",
+                        signal_id=threat.signal_id)
+            return template_recommendation(threat)
         try:
             return Recommendation.model_validate(json.loads(_strip_json(response)))
         except Exception as exc:

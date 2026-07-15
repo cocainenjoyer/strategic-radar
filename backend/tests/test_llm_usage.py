@@ -5,7 +5,16 @@ from collections.abc import AsyncIterator
 import pytest
 from sqlalchemy import text
 
-from app.layer2_extract.usage import estimate_tokens, record_usage, usage_summary
+from app.layer2_extract import usage
+from app.layer2_extract.usage import (
+    BudgetExceededError,
+    enforce_budget,
+    estimate_tokens,
+    record_usage,
+    reset_run_budget,
+    run_tokens_used,
+    usage_summary,
+)
 from app.layer3_graph.postgres_client import postgres_client
 
 
@@ -16,6 +25,34 @@ def test_estimate_tokens_russian_text() -> None:
     assert estimate_tokens("") == 0
     text_1500 = "а" * 1500
     assert estimate_tokens(text_1500) == 500
+
+
+async def test_run_budget_blocks_over_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Пер-ран бюджет проверяется до обращения к БД — тест без инфраструктуры.
+    monkeypatch.setattr(usage.settings, "gigachat_run_token_budget", 1000)
+    reset_run_budget()
+    usage._run_tokens_used = 900  # уже потрачено в прогоне
+    with pytest.raises(BudgetExceededError, match="Пер-ран"):
+        await enforce_budget(next_call_tokens=200, operation="extract")
+    reset_run_budget()
+
+
+async def test_run_budget_allows_within_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(usage.settings, "gigachat_run_token_budget", 1000)
+    # lifetime-ветку подменяем, чтобы не ходить в БД
+    async def _fake_lifetime() -> int:
+        return 0
+
+    monkeypatch.setattr(usage, "lifetime_tokens_used", _fake_lifetime)
+    monkeypatch.setattr(usage.settings, "gigachat_token_budget", 5_000_000)
+    reset_run_budget()
+    await enforce_budget(next_call_tokens=500, operation="extract")  # не бросает
+
+
+def test_reset_run_budget() -> None:
+    usage._run_tokens_used = 12345
+    reset_run_budget()
+    assert run_tokens_used() == 0
 
 
 @pytest.fixture

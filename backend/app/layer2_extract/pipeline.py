@@ -12,6 +12,7 @@ from app.layer1_ingest.models import RawDocument
 from app.layer1_ingest.sources import load_sources
 from app.layer2_extract.extractor import extract
 from app.layer2_extract.gigachat_client import LLMClient
+from app.layer2_extract.usage import BudgetExceededError, reset_run_budget
 from app.layer3_graph.postgres_client import postgres_client
 from app.layer3_graph.writer import write_extraction
 from app.layer4_analytics.tactical_scorer import score_signal
@@ -36,11 +37,13 @@ _MARK_ERROR = text("UPDATE raw_documents SET processing_error = :error WHERE id 
 
 
 async def process_pending(llm: LLMClient, limit: int = 10) -> dict[str, int]:
+    # Начало логического прогона — обнуляем пер-ран бюджет токенов.
+    reset_run_budget()
     sources = {s.id: s for s in load_sources(only_enabled=False)}
     async with postgres_client.engine.connect() as conn:
         rows = (await conn.execute(_SELECT_PENDING, {"limit": limit})).mappings().all()
 
-    counts = {"processed": 0, "failed": 0}
+    counts = {"processed": 0, "failed": 0, "skipped_budget": 0}
     for row in rows:
         document = RawDocument(
             source_id=row["source_id"],
@@ -67,6 +70,14 @@ async def process_pending(llm: LLMClient, limit: int = 10) -> dict[str, int]:
             async with postgres_client.engine.begin() as conn:
                 await conn.execute(_MARK_OK, {"id": row["id"]})
             counts["processed"] += 1
+        except BudgetExceededError as exc:
+            # Бюджет исчерпан на извлечении — извлечение без LLM невозможно.
+            # Документ НЕ помечаем ошибкой: дообработается в следующем прогоне
+            # (после сброса пер-ран бюджета или повышения лимита). Останавливаем
+            # батч — дальнейшие вызовы тоже упрутся в бюджет.
+            log.warning("pipeline_stopped_budget", url=document.url, reason=str(exc))
+            counts["skipped_budget"] = len(rows) - counts["processed"] - counts["failed"]
+            break
         except Exception as exc:  # noqa: BLE001 — один документ не роняет очередь
             await _mark_error(row["id"], str(exc)[:1000])
             counts["failed"] += 1

@@ -18,6 +18,12 @@ class Settings(BaseSettings):
     gigachat_model: str = "GigaChat-Pro"
     gigachat_embeddings_model: str = "Embeddings"
     gigachat_verify_ssl: bool = False
+    # Бюджеты токенов (см. layer2_extract/usage.py enforce_budget).
+    # Суммарный за всё время — жёсткий предел на весь пилот.
+    gigachat_token_budget: int = 5_000_000
+    # На один прогон (демо, один цикл пайплайна) — страховка от разового
+    # неконтролируемого расхода. Карточка ~2к, документ ~4к токенов.
+    gigachat_run_token_budget: int = 100_000
 
     # Приложение
     app_env: str = "development"
