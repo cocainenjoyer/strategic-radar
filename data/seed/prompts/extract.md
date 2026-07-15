@@ -6,7 +6,7 @@
 1. Сущности упомянутых компаний, продуктов, сегментов, персон, регуляторов, числовых фактов.
 2. Тип сигнала — ровно один из фиксированного списка.
 3. Связи между сущностями — только из фиксированного списка типов.
-4. Темы, к которым относится документ — от 0 до 2 из фиксированного списка.
+4. Темы, к которым относится документ — от 0 до 2 из фиксированного списка, каждая с уверенностью 0..1.
 
 Верни строго JSON по указанной схеме. Никаких пояснений до или после JSON.
 
@@ -44,7 +44,7 @@ product_launch, rate_change, regulatory, m_and_a, personnel, partnership, strate
     "type": "one of the signal types",
     "date": "YYYY-MM-DD",
     "sentiment": "aggressive_move|defensive_move|neutral|opportunity",
-    "themes": ["theme_slug_1", "theme_slug_2"],
+    "themes": [{"slug": "theme_slug_1", "confidence": 0.87}],
     "raw_snippet": "1-2 ключевых предложения из текста, суть события"
   },
   "entities": [
@@ -71,6 +71,7 @@ product_launch, rate_change, regulatory, m_and_a, personnel, partnership, strate
 - Если нет достоверной даты события — используй дату публикации документа.
 - Не выдумывай факты, которых нет в тексте.
 - Числовые факты сохраняй с единицей измерения в attributes: `{"value": 18.0, "unit": "%", "kind": "rate"}`.
+- Для каждой темы укажи уверенность confidence 0..1. Если ни одна тема из списка не подходит уверенно (все < 0.5) — верни ту, что ближе, с низкой уверенностью, либо пустой список. Не притягивай документ к неподходящей теме ради заполнения.
 
 ## Примеры
 
@@ -86,7 +87,7 @@ product_launch, rate_change, regulatory, m_and_a, personnel, partnership, strate
     "type": "product_launch",
     "date": "2026-07-02",
     "sentiment": "aggressive_move",
-    "themes": ["deposit_rates_competition"],
+    "themes": [{"slug": "deposit_rates_competition", "confidence": 0.95}],
     "raw_snippet": "Т-Банк запустил накопительный счёт со ставкой 18% для новых клиентов"
   },
   "entities": [
@@ -115,7 +116,7 @@ product_launch, rate_change, regulatory, m_and_a, personnel, partnership, strate
     "type": "regulatory",
     "date": "{{DOCUMENT_DATE}}",
     "sentiment": "neutral",
-    "themes": ["regulatory_pressure"],
+    "themes": [{"slug": "regulatory_pressure", "confidence": 0.9}],
     "raw_snippet": "ЦБ повысил ключевую ставку до 17% для сдерживания инфляции"
   },
   "entities": [

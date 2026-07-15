@@ -72,6 +72,9 @@ async def write_extraction(
     graph = _Graph(extraction)
     signal_id = str(uuid.uuid4())
 
+    confident_slugs = extraction.signal.confident_slugs()
+    theme_status = "classified" if confident_slugs else "unclassified"
+
     async with neo4j_client.session() as session:
         tx = await session.begin_transaction()
         try:
@@ -82,7 +85,9 @@ async def write_extraction(
                 CREATE (sig:Signal {
                     signal_id: $signal_id, type: $type, date: date($date),
                     source_url: $doc_url, sentiment: $sentiment,
-                    raw_snippet: $raw_snippet, theme_slugs: $themes
+                    raw_snippet: $raw_snippet, theme_slugs: $themes,
+                    theme_status: $theme_status,
+                    theme_confidence: $theme_confidence
                 })
                 CREATE (sig)-[:CAME_FROM]->(src)
                 """,
@@ -95,10 +100,14 @@ async def write_extraction(
                 doc_url=document.url,
                 sentiment=extraction.signal.sentiment,
                 raw_snippet=extraction.signal.raw_snippet,
-                themes=extraction.signal.themes,
+                themes=confident_slugs,
+                theme_status=theme_status,
+                theme_confidence=round(extraction.signal.max_confidence, 4),
             )
 
-            for slug in extraction.signal.themes:
+            # Ребро темы — только для уверенных тем; неклассифицированные
+            # сигналы остаются в графе без BELONGS_TO_THEME (корзина discovery).
+            for slug in confident_slugs:
                 await tx.run(
                     """
                     MATCH (sig:Signal {signal_id: $signal_id}), (t:MarketTheme {slug: $slug})

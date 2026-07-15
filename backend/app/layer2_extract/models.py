@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 EntityType = Literal["Competitor", "Product", "Segment", "NumericFact", "Regulator", "Person"]
 RelationType = Literal[
@@ -22,13 +22,49 @@ SignalType = Literal[
 ]
 Sentiment = Literal["aggressive_move", "defensive_move", "neutral", "opportunity"]
 
+# Порог уверенности темы (T3.15): ниже — сигнал считается неклассифицированным
+# (theme_status='unclassified'), без ребра BELONGS_TO_THEME, в корзину discovery.
+THEME_CONFIDENCE_THRESHOLD = 0.5
+
+
+class ThemeGuess(BaseModel):
+    """Тема, предложенная LLM, с уверенностью (STRATEGIC_V2.md §1)."""
+
+    slug: str
+    confidence: float = 1.0
+
 
 class SignalInfo(BaseModel):
     type: SignalType
     date: date
     sentiment: Sentiment
-    themes: list[str] = Field(default_factory=list, max_length=2)
+    themes: list[ThemeGuess] = Field(default_factory=list, max_length=2)
     raw_snippet: str
+
+    @field_validator("themes", mode="before")
+    @classmethod
+    def _coerce_themes(cls, value: Any) -> Any:
+        """Обратная совместимость: старый формат ["slug"] → confidence=1.0."""
+        if isinstance(value, list):
+            return [
+                {"slug": item, "confidence": 1.0} if isinstance(item, str) else item
+                for item in value
+            ]
+        return value
+
+    @property
+    def max_confidence(self) -> float:
+        return max((t.confidence for t in self.themes), default=0.0)
+
+    def confident_slugs(
+        self, threshold: float = THEME_CONFIDENCE_THRESHOLD
+    ) -> list[str]:
+        """Слаги тем с уверенностью не ниже порога (для BELONGS_TO_THEME)."""
+        return [t.slug for t in self.themes if t.confidence >= threshold]
+
+    @property
+    def is_classified(self) -> bool:
+        return self.max_confidence >= THEME_CONFIDENCE_THRESHOLD
 
 
 class ExtractedEntity(BaseModel):
