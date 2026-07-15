@@ -1,13 +1,16 @@
 import { NavLink, Navigate, Route, Routes } from "react-router-dom";
 import TacticalFeed from "./pages/TacticalFeed";
 import StrategicBriefings from "./pages/StrategicBriefings";
-import SyncReport from "./pages/SyncReport";
 import AdminDashboard from "./pages/AdminDashboard";
+// MVP: контур «Рассинхрон целей» отключён (решение 2026-07-15). Страница
+// SyncReport.tsx и её API сохранены. Чтобы вернуть: раскомментируй импорт,
+// nav-пункт и маршрут ниже (а во backend — router в app/main.py).
+// import SyncReport from "./pages/SyncReport";
 
 const navItems = [
   { to: "/tactical", label: "Тактика" },
   { to: "/strategic", label: "Стратегия" },
-  { to: "/sync", label: "Рассинхрон" },
+  // { to: "/sync", label: "Рассинхрон" },
 ];
 
 export default function App() {
@@ -47,10 +50,10 @@ export default function App() {
       </header>
       <main className="mx-auto max-w-6xl px-6 py-8">
         <Routes>
-          <Route path="/" element={<Navigate to="/sync" replace />} />
+          <Route path="/" element={<Navigate to="/tactical" replace />} />
           <Route path="/tactical" element={<TacticalFeed />} />
           <Route path="/strategic" element={<StrategicBriefings />} />
-          <Route path="/sync" element={<SyncReport />} />
+          {/* MVP: рассинхрон отключён — <Route path="/sync" element={<SyncReport />} /> */}
           <Route path="/admin" element={<AdminDashboard />} />
         </Routes>
       </main>
