@@ -26,12 +26,19 @@ dependencies = [
     "scipy>=1.13",
     "pymannkendall>=1.4.3",
     "ruptures>=1.1.9",
+    "statsmodels>=0.14",
 ]
 
 [project.optional-dependencies]
 # Локальные эмбеддинги вместо GigaChat (T1.5): тяжёлая зависимость, ставится отдельно
 local-embeddings = [
     "sentence-transformers>=3.0",
+]
+# Discovery новых тем через кластеризацию (T3.15-T3.16): ставится отдельно,
+# нужен только для периодической процедуры обнаружения тем.
+discovery = [
+    "hdbscan>=0.8.33",
+    "scikit-learn>=1.4",
 ]
 dev = [
     "pytest>=8.2",
@@ -63,7 +70,7 @@ strict = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["pymannkendall.*", "ruptures.*", "feedparser.*", "gigachat.*", "apscheduler.*"]
+module = ["pymannkendall.*", "ruptures.*", "feedparser.*", "gigachat.*", "apscheduler.*", "statsmodels.*", "hdbscan.*", "sklearn.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

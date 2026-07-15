@@ -10,6 +10,8 @@ import ruptures as rpt
 import structlog
 from pydantic import BaseModel
 
+from app.layer4_analytics.decomposition import decompose_series
+
 log = structlog.get_logger()
 
 MIN_POINTS = 8  # меньше — тесты не имеют смысла
@@ -25,10 +27,16 @@ class TrendAnalysis(BaseModel):
     months_since_break: int | None
     total_months: int
     is_significant: bool
+    stl_applied: bool = False  # тесты шли по STL-тренду, а не по сырому ряду
 
 
 def analyze_trend(values: list[float]) -> TrendAnalysis:
-    """Тренд-тесты одной серии (значения по месяцам, без пропусков)."""
+    """Тренд-тесты одной серии (значения по месяцам, без пропусков).
+
+    Перед тестами ряд раскладывается через STL и Манн-Кендалл / наклон Сена /
+    Pelt применяются к компоненте trend — так сезонность не маскирует тренд
+    (T3.12). На коротких рядах STL пропускается (см. decompose_series).
+    """
     total = len(values)
     if total < MIN_POINTS:
         return TrendAnalysis(
@@ -40,8 +48,11 @@ def analyze_trend(values: list[float]) -> TrendAnalysis:
             is_significant=False,
         )
 
-    result = mk.original_test(values)
-    months_since_break = _months_since_last_break(values)
+    decomposition = decompose_series(values)
+    trend_values = decomposition.trend
+
+    result = mk.original_test(trend_values)
+    months_since_break = _months_since_last_break(trend_values)
     return TrendAnalysis(
         trend=result.trend,
         p_value=round(float(result.p), 6),
@@ -49,6 +60,7 @@ def analyze_trend(values: list[float]) -> TrendAnalysis:
         months_since_break=months_since_break,
         total_months=total,
         is_significant=bool(result.p < SIGNIFICANCE_P and result.trend != "no trend"),
+        stl_applied=decomposition.applied,
     )
 
 
