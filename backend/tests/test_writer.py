@@ -106,10 +106,22 @@ async def test_write_extraction_full_trace(cleanup: None) -> None:
     assert rows == [{"value": 18.0, "unit": "%"}]
 
     rows = await neo4j_client.execute_read(
-        "MATCH (sig:Signal {signal_id: $id})-[:BELONGS_TO_THEME]->(t) RETURN t.slug AS slug",
+        "MATCH (sig:Signal {signal_id: $id})-[r:BELONGS_TO_THEME]->(t) "
+        "RETURN t.slug AS slug, r.confidence AS confidence",
         id=signal_id,
     )
-    assert rows == [{"slug": "deposit_rates_competition"}]
+    # Старый формат themes: ["slug"] коэрсится в confidence=1.0 (обратная совместимость)
+    assert rows == [{"slug": "deposit_rates_competition", "confidence": 1.0}]
+
+    # A1: трассируемость извлечения — момент и версия промпта
+    rows = await neo4j_client.execute_read(
+        "MATCH (sig:Signal {signal_id: $id}) "
+        "RETURN sig.extracted_at IS NOT NULL AS has_extracted_at, "
+        "sig.extractor_version AS extractor_version",
+        id=signal_id,
+    )
+    assert rows[0]["has_extracted_at"] is True
+    assert rows[0]["extractor_version"] is not None and len(rows[0]["extractor_version"]) == 12
 
     # MENTIONS: два узла (конкурент и продукт), NumericFact не упоминается
     rows = await neo4j_client.execute_read(
@@ -117,3 +129,58 @@ async def test_write_extraction_full_trace(cleanup: None) -> None:
         id=signal_id,
     )
     assert rows[0]["n"] == 2
+
+
+async def test_product_category_normalization(cleanup: None) -> None:
+    """Пустая строка или невалидный код категории (мимо закрытого списка,
+    LLM иногда возвращает такое несмотря на промпт) — не пишутся как есть,
+    а обнуляются в None. Повторное упоминание с валидной категорией её
+    ДОЗАПИСЫВАЕТ (раньше ON CREATE SET писал категорию только при первом
+    создании узла — плохая первая категория оставалась навсегда)."""
+    bad_extraction = ExtractionResult.model_validate(
+        {
+            "signal": {
+                "type": "other", "date": "2026-07-06", "sentiment": "neutral",
+                "themes": [], "raw_snippet": "тест нормализации категории",
+            },
+            "entities": [
+                {"type": "Competitor", "name": "райтертест конкурент2", "attributes": {}},
+                {"type": "Product", "name": "райтертест продукт категория",
+                 "attributes": {"category": ""}},
+            ],
+            "relations": [
+                {"from": "райтертест конкурент2", "type": "LAUNCHED",
+                 "to": "райтертест продукт категория"},
+            ],
+        }
+    )
+    await write_extraction(DOCUMENT, bad_extraction, SOURCE)
+    rows = await neo4j_client.execute_read(
+        "MATCH (p:Product {canonical_name: 'райтертест продукт категория'}) "
+        "RETURN p.category AS category"
+    )
+    assert rows == [{"category": None}]
+
+    good_extraction = ExtractionResult.model_validate(
+        {
+            "signal": {
+                "type": "other", "date": "2026-07-06", "sentiment": "neutral",
+                "themes": [], "raw_snippet": "тест нормализации категории 2",
+            },
+            "entities": [
+                {"type": "Competitor", "name": "райтертест конкурент2", "attributes": {}},
+                {"type": "Product", "name": "райтертест продукт категория",
+                 "attributes": {"category": "mortgage"}},
+            ],
+            "relations": [
+                {"from": "райтертест конкурент2", "type": "LAUNCHED",
+                 "to": "райтертест продукт категория"},
+            ],
+        }
+    )
+    await write_extraction(DOCUMENT, good_extraction, SOURCE)
+    rows = await neo4j_client.execute_read(
+        "MATCH (p:Product {canonical_name: 'райтертест продукт категория'}) "
+        "RETURN p.category AS category"
+    )
+    assert rows == [{"category": "mortgage"}]

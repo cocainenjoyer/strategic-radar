@@ -56,6 +56,7 @@ class ScoredThreat(BaseModel):
     proximity: float
     score: float
     passed_threshold: bool
+    stale: bool  # старше max_signal_age_days — не проходит порог, каким бы ни был score
     portfolio: PortfolioAnalysis | None
 
 
@@ -88,6 +89,19 @@ def compute_freshness(signal_date: date, now: date) -> float:
     lambda_ = float(scoring_config()["freshness_lambda"])
     days_ago = max((now - signal_date).days, 0)
     return math.exp(-lambda_ * days_ago)
+
+
+def is_stale(signal_date: date, now: date) -> bool:
+    """Жёсткий возрастной потолок тактического сигнала (независимо от score).
+
+    Экспоненциальный freshness сам по себе не отсекает старые новости — на
+    формуле Score = 0.4·impact + 0.2·freshness + ... большой разрыв метрики
+    (impact≈0.9) легко компенсирует почти нулевую свежесть, и семимесячная
+    новость проходит порог наравне со свежей. «Тактическая» карточка по
+    определению про быструю реакцию — событие старше max_signal_age_days не
+    актуально для реакции сегодня, сколь бы большим ни был разрыв."""
+    max_age = int(scoring_config()["max_signal_age_days"])
+    return (now - signal_date).days > max_age
 
 
 def compute_proximity(path_length: int) -> float:
@@ -128,7 +142,12 @@ def total_score(impact: float, freshness: float, credibility: float, proximity: 
 # ---------- Обход графа ----------
 
 # Основной путь: сигнал → конкурент → его продукт → сегмент → наш продукт → цель.
-# Значение метрики конкурента — из NumericFact через HAS_RATE (если есть).
+# Значение метрики конкурента — MAX среди NumericFact{kind:'rate'} через HAS_RATE
+# (если есть). Фильтр по kind='rate' обязателен: банки обычно публикуют один
+# продукт с несколькими NumericFact разных kind (rate по срокам, но также
+# limit/min_contribution — суммы вложений), без фильтра HAS_RATE подхватывает
+# и их как "ставку". MAX, а не произвольный факт — конкурент почти всегда
+# упоминает диапазон ставок по срокам, сравниваем по их лучшему предложению.
 _PATHS_QUERY = """
 MATCH path = (sig:Signal {signal_id: $signal_id})
        -[:MENTIONS]->(comp:Competitor)
@@ -137,22 +156,23 @@ MATCH path = (sig:Signal {signal_id: $signal_id})
        <-[:TARGETS]-(ourprod:Product {owner: 'OwnCompany'})
        -[:CONTRIBUTES_TO]->(goal:Goal)
 WHERE comp.canonical_name <> 'OwnCompany'
-OPTIONAL MATCH (cprod)-[:HAS_RATE]->(fact:NumericFact)
+OPTIONAL MATCH (cprod)-[:HAS_RATE]->(fact:NumericFact {kind: 'rate'})
 OPTIONAL MATCH (sig)-[:CAME_FROM]->(src:Source)
+WITH sig, comp, cprod, seg, ourprod, goal, length(path) AS path_length,
+     coalesce(src.credibility, 0.5) AS credibility, max(fact.value) AS best_rate
 RETURN sig.type AS signal_type, sig.date AS signal_date,
        sig.raw_snippet AS raw_snippet, sig.source_url AS source_url,
        sig.theme_slugs AS theme_slugs,
        comp.canonical_name AS competitor,
        cprod.canonical_name AS competitor_product,
        cprod.category AS competitor_category,
-       coalesce(fact.value, cprod.rate) AS competitor_value,
+       coalesce(best_rate, cprod.rate) AS competitor_value,
        ourprod.canonical_name AS our_product,
        ourprod.category AS our_category,
        ourprod.rate AS our_value, ourprod.polarity AS polarity,
        ourprod.margin AS our_margin,
        goal.goal_id AS goal_id, goal.name AS goal_name, goal.level AS goal_level,
-       length(path) AS path_length,
-       coalesce(src.credibility, 0.5) AS credibility
+       path_length, credibility
 """
 
 # Fallback без сегмента: продукт конкурента и наш продукт одной категории.
@@ -166,22 +186,24 @@ MATCH (sig:Signal {signal_id: $signal_id})
        -[:CONTRIBUTES_TO]->(goal:Goal)
 WHERE comp.canonical_name <> 'OwnCompany'
   AND cprod.category IS NOT NULL AND cprod.category = ourprod.category
-OPTIONAL MATCH (cprod)-[:HAS_RATE]->(fact:NumericFact)
+OPTIONAL MATCH (cprod)-[:HAS_RATE]->(fact:NumericFact {kind: 'rate'})
 OPTIONAL MATCH (sig)-[:CAME_FROM]->(src:Source)
+WITH sig, comp, cprod, ourprod, goal,
+     coalesce(src.credibility, 0.5) AS credibility, max(fact.value) AS best_rate
 RETURN sig.type AS signal_type, sig.date AS signal_date,
        sig.raw_snippet AS raw_snippet, sig.source_url AS source_url,
        sig.theme_slugs AS theme_slugs,
        comp.canonical_name AS competitor,
        cprod.canonical_name AS competitor_product,
        cprod.category AS competitor_category,
-       coalesce(fact.value, cprod.rate) AS competitor_value,
+       coalesce(best_rate, cprod.rate) AS competitor_value,
        ourprod.canonical_name AS our_product,
        ourprod.category AS our_category,
        ourprod.rate AS our_value, ourprod.polarity AS polarity,
        ourprod.margin AS our_margin,
        goal.goal_id AS goal_id, goal.name AS goal_name, goal.level AS goal_level,
        5 AS path_length,
-       coalesce(src.credibility, 0.5) AS credibility
+       credibility
 """
 
 _SUBSTITUTES_QUERY = """
@@ -248,6 +270,7 @@ async def score_signal(signal_id: str, now: date | None = None) -> list[ScoredTh
         proximity = compute_proximity(row["path_length"])
         credibility = float(row["credibility"])
         score = total_score(impact, freshness, credibility, proximity)
+        stale = is_stale(signal_date, now)
         threats.append(
             ScoredThreat(
                 signal_id=signal_id,
@@ -269,7 +292,8 @@ async def score_signal(signal_id: str, now: date | None = None) -> list[ScoredTh
                 credibility=credibility,
                 proximity=round(proximity, 4),
                 score=round(score, 4),
-                passed_threshold=score >= threshold,
+                passed_threshold=score >= threshold and not stale,
+                stale=stale,
                 portfolio=await _portfolio(row["our_product"], row["our_margin"]),
             )
         )

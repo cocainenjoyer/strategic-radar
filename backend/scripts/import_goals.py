@@ -125,7 +125,8 @@ async def import_goals(df: pd.DataFrame) -> dict[str, int]:
                     """
                     MERGE (met:Metric {metric_id: $metric_id})
                     SET met.name = $name, met.plan = $plan, met.fact = $fact,
-                        met.plan_fact_ratio = $ratio
+                        met.plan_fact_ratio = $ratio,
+                        met.polarity = coalesce($polarity, met.polarity)
                     WITH met
                     MERGE (kr:KeyResult {key_result_id: $kr_id})
                     MERGE (kr)-[:MEASURED_BY]->(met)
@@ -135,6 +136,12 @@ async def import_goals(df: pd.DataFrame) -> dict[str, int]:
                     plan=_opt(row["result_plan"]),
                     fact=_opt(row["result_fact"]),
                     ratio=_opt(row["prozt_fact"]),
+                    # Опциональная колонка (A-часть детектора конфликтов, T1.6):
+                    # в реальной выгрузке Сбера её нет — coalesce не затирает
+                    # ранее проставленную полярность значением None.
+                    polarity=(
+                        _opt(row["metric_polarity"]) if "metric_polarity" in row else None
+                    ),
                     kr_id=kr_id,
                 )
                 counts["metrics"] += 1

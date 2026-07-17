@@ -96,3 +96,18 @@ def _months_since_last_break(values: list[float]) -> int:
     if not internal_breaks:
         return n
     return n - internal_breaks[-1]
+
+
+def compute_persistence_seasonal(values: list[float], period: int = 12) -> float | None:
+    """Альтернативный путь (A4, опционально): сезонный вариант Манна-Кендалла
+    (pymannkendall.seasonal_test) вместо STL+обычный тест. Не включена в
+    основной пайплайн — только для сравнения при калибровке порогов, какой
+    подход даёт более устойчивую оценку persistence на реальных сезонных темах.
+    Возвращает None, если данных недостаточно для хотя бы 2 полных периодов.
+    """
+    if len(values) < 2 * period:
+        return None
+    result = mk.seasonal_test(values, period=period)
+    if result.trend == "no trend":
+        return 0.0
+    return round(1.0 - float(result.p), 6)

@@ -26,7 +26,8 @@ async def scoring_graph(neo4j_available: bool) -> AsyncIterator[None]:
         CREATE (comp:Competitor {{canonical_name: 'тестскоринг конкурент'}})
         CREATE (cprod:Product {{canonical_name: 'тестскоринг счет конкурента',
             owner: 'тестскоринг конкурент'}})
-        CREATE (fact:NumericFact {{uuid: 'test-scoring-fact', value: 18.0, unit: '%'}})
+        CREATE (fact:NumericFact {{uuid: 'test-scoring-fact', value: 18.0, unit: '%',
+            kind: 'rate'}})
         CREATE (seg:Segment {{name: 'тестскоринг сегмент'}})
         CREATE (our:Product {{canonical_name: 'тестскоринг наш счет', owner: 'OwnCompany',
             rate: 14.0, polarity: 'higher_is_threat', margin: 0.02}})
@@ -84,3 +85,18 @@ async def test_score_signal_full_path(scoring_graph: None) -> None:
 
 async def test_score_signal_unknown_returns_empty(neo4j_available: bool) -> None:
     assert await score_signal("no-such-signal") == []
+
+
+async def test_score_signal_stale_never_passes_despite_high_score(
+    scoring_graph: None,
+) -> None:
+    """Тот же сигнал (impact=0.8, реально высокий score), но оцененный почти
+    полгода спустя — ровно сценарий, поднятый техлидом на реальной карточке
+    Дом.РФ: большой разрыв ставок не должен маскировать возраст новости."""
+    threats = await score_signal(SIGNAL_ID, now=date(2027, 1, 1))  # ~179 дней спустя
+
+    assert len(threats) == 1
+    t = threats[0]
+    assert t.impact == 0.8  # тот же большой разрыв, что и в свежем тесте
+    assert t.stale is True
+    assert t.passed_threshold is False  # несмотря на большой impact

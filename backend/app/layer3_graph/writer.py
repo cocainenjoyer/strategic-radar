@@ -6,15 +6,32 @@
 """
 
 import uuid
+from datetime import UTC, datetime
 
 import structlog
 
 from app.layer1_ingest.models import RawDocument, SourceConfig
 from app.layer2_extract.canonicalizer import canonicalize
+from app.layer2_extract.extractor import extractor_version
 from app.layer2_extract.models import ExtractedEntity, ExtractionResult
 from app.layer3_graph.neo4j_client import neo4j_client
 
 log = structlog.get_logger()
+
+# Закрытый список — держать в синхроне с data/seed/prompts/extract.md и
+# data/seed/own_products.yaml. Категория вне списка (в т.ч. "" — LLM иногда
+# возвращает пустую строку вместо отсутствия ключа) обнуляется в None:
+# _comparable_categories() в tactical_scorer.py считает None автоматически
+# сравнимой, а вот "" или выдуманный код навсегда ломает сравнение.
+KNOWN_PRODUCT_CATEGORIES = {
+    "savings_account", "term_deposit", "consumer_loan", "credit_card",
+    "debit_card", "mortgage", "auto_loan", "brokerage",
+}
+
+
+def _normalize_category(raw: object) -> str | None:
+    return raw if raw in KNOWN_PRODUCT_CATEGORIES else None
+
 
 # Куда MENTIONS не ведёт: числовые факты привязаны через HAS_RATE
 MENTIONABLE = {"Competitor", "Product", "Segment", "Regulator", "Person"}
@@ -72,7 +89,8 @@ async def write_extraction(
     graph = _Graph(extraction)
     signal_id = str(uuid.uuid4())
 
-    confident_slugs = extraction.signal.confident_slugs()
+    confident_themes = extraction.signal.confident_themes()
+    confident_slugs = [t.slug for t in confident_themes]
     theme_status = "classified" if confident_slugs else "unclassified"
 
     async with neo4j_client.session() as session:
@@ -87,7 +105,9 @@ async def write_extraction(
                     source_url: $doc_url, sentiment: $sentiment,
                     raw_snippet: $raw_snippet, theme_slugs: $themes,
                     theme_status: $theme_status,
-                    theme_confidence: $theme_confidence
+                    theme_confidence: $theme_confidence,
+                    extracted_at: datetime($extracted_at),
+                    extractor_version: $extractor_version
                 })
                 CREATE (sig)-[:CAME_FROM]->(src)
                 """,
@@ -103,18 +123,25 @@ async def write_extraction(
                 themes=confident_slugs,
                 theme_status=theme_status,
                 theme_confidence=round(extraction.signal.max_confidence, 4),
+                extracted_at=datetime.now(UTC).isoformat(),
+                extractor_version=extractor_version(),
             )
 
-            # Ребро темы — только для уверенных тем; неклассифицированные
-            # сигналы остаются в графе без BELONGS_TO_THEME (корзина discovery).
-            for slug in confident_slugs:
+            # Ребро темы — только для уверенных тем, с их СВОЕЙ confidence
+            # (A1: сигнал может относиться к нескольким темам с разной
+            # уверенностью, не только с максимумом на самом узле). Неклас-
+            # сифицированные сигналы остаются без BELONGS_TO_THEME (корзина
+            # discovery).
+            for theme in confident_themes:
                 await tx.run(
                     """
                     MATCH (sig:Signal {signal_id: $signal_id}), (t:MarketTheme {slug: $slug})
-                    MERGE (sig)-[:BELONGS_TO_THEME]->(t)
+                    MERGE (sig)-[r:BELONGS_TO_THEME]->(t)
+                    SET r.confidence = $confidence
                     """,
                     signal_id=signal_id,
-                    slug=slug,
+                    slug=theme.slug,
+                    confidence=round(theme.confidence, 4),
                 )
 
             for entity in extraction.entities:
@@ -158,11 +185,12 @@ async def _write_entity(tx, signal_id: str, entity: ExtractedEntity, graph: _Gra
         await tx.run(
             """
             MERGE (p:Product {canonical_name: $name, owner: $owner})
-            ON CREATE SET p.category = $category, p.first_seen_at = date()
+            ON CREATE SET p.first_seen_at = date()
+            SET p.category = coalesce($category, p.category)
             """,
             name=canonical,
             owner=graph.product_owner(entity.name),
-            category=entity.attributes.get("category"),
+            category=_normalize_category(entity.attributes.get("category")),
         )
         match = "MATCH (e:Product {canonical_name: $name, owner: $owner})"
         params = {"name": canonical, "owner": graph.product_owner(entity.name)}

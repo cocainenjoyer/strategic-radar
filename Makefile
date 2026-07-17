@@ -29,9 +29,13 @@ fetch:
 	$(BACKEND) -m scripts.test_parser --source-id rbc_finance --save --limit 0
 	$(BACKEND) -m scripts.test_parser --source-id cbr_press --save --limit 0
 
-## Наполнение для демо: тактическая карточка + стратегическое досье
+## Наполнение для демо: реальное извлечение всей очереди (тактика на живых
+## новостях через GigaChat) + синтетическое стратегическое досье.
+## Оба шага идемпотентны — повторный запуск не плодит дубли.
+## Нужен GIGACHAT_CREDENTIALS в backend/.env. Без ключа тактику можно показать
+## на синтетике: заменить process_queue на demo_tactical (тоже идемпотентен).
 demo-data: data fetch
-	$(BACKEND) -m scripts.demo_tactical
+	$(BACKEND) -m scripts.process_queue
 	$(BACKEND) -m scripts.seed_demo_history
 
 ## Backend (uvicorn) + frontend (vite) локально

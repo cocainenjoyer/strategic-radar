@@ -62,6 +62,13 @@ class SignalInfo(BaseModel):
         """Слаги тем с уверенностью не ниже порога (для BELONGS_TO_THEME)."""
         return [t.slug for t in self.themes if t.confidence >= threshold]
 
+    def confident_themes(
+        self, threshold: float = THEME_CONFIDENCE_THRESHOLD
+    ) -> list[ThemeGuess]:
+        """Темы с уверенностью не ниже порога, с самой confidence (не только slug) —
+        пишется на ребро BELONGS_TO_THEME, а не только как максимум на сигнале."""
+        return [t for t in self.themes if t.confidence >= threshold]
+
     @property
     def is_classified(self) -> bool:
         return self.max_confidence >= THEME_CONFIDENCE_THRESHOLD

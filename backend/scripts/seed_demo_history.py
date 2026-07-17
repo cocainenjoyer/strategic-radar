@@ -53,6 +53,14 @@ def _month(offset_back: int) -> date:
 
 
 async def seed() -> None:
+    # Идемпотентность: убираем прежние досье по демо-теме, чтобы повторный
+    # запуск (make demo-data) не плодил дубли карточек в UI. Тайм-серия
+    # обновляется через UPSERT ниже, узел темы — через MERGE.
+    async with postgres_client.engine.begin() as conn:
+        await conn.execute(
+            text("DELETE FROM strategic_briefings WHERE theme_slug = :slug"),
+            {"slug": DEMO_SLUG},
+        )
     await neo4j_client.execute_write(
         "MERGE (t:MarketTheme {slug: $slug}) SET t.name = $name, "
         "t.description = 'Синтетическая тема для демо стратегического контура'",

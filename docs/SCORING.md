@@ -54,10 +54,23 @@ def compute_impact(signal_type, competitor_value, our_value, polarity, max_gap):
     return normalized
 ```
 
-Для сигналов без числовой метрики (`m_and_a`, `regulatory` в общем виде) — Impact задаётся эвристикой или моделью:
+Для сигналов без числовой метрики — Impact задаётся эвристикой по типу сигнала (`data/seed/scoring_config.yaml`, `impact_heuristics`):
 - `regulatory` → `0.7`, если тема прямо в наших целях, иначе `0.4`
 - `m_and_a` крупного игрока → `0.6`
+- `product_launch` → `0.5` (конкурент запустил продукт — конкретная угроза, даже без цифр)
+- `strategy_announcement` → `0.45` (заявленная стратегия/выход в новый сегмент)
+- `partnership` → `0.35`
+- `financial_results` → `0.3`
 - `personnel` → обычно `0.2`, кроме случая назначения C-level в прямого конкурента
+- всё остальное (включая `other`) → `default: 0.3`
+
+### Возрастной потолок (is_stale)
+
+Freshness сама по себе не отсекает старые новости — экспоненциальное затухание
+даёт число около нуля, но большой Impact легко компенсирует его в сумме
+взвешенных факторов. Поэтому отдельно, независимо от score: сигнал старше
+`max_signal_age_days` (по умолчанию 45 дней) никогда не проходит порог —
+`passed_threshold = score >= tactical_threshold AND NOT is_stale`.
 
 ### Freshness
 

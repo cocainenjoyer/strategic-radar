@@ -2,63 +2,122 @@
 # Полярность: higher_is_threat — выше значение у конкурента = угроза нам;
 # lower_is_threat — наоборот. См. docs/ONTOLOGY.md.
 #
-# TODO: продуктовое решение — привязка временная, для демо (2026-07-08):
-# вклады → 5154297 «Средний объем привлечённых ресурсов компаний»,
-# кредитная карта → 5154231 «Комиссионный доход подразделения».
-# Техлид выберет финальные 4-8 целей и распишет привязку.
-
+# Сгенерировано backend/scripts/generate_synthetic_goals.py (Часть B,
+# 2026-07-17) — goal_id ссылаются на синтетический граф целей
+# (data/raw/goals_export.xlsx), не на реальную выгрузку Сбера.
 segments:
-  - name: массовая розница
-    description: Массовый розничный сегмент — физлица
-  - name: премиум
-    description: Состоятельные розничные клиенты
-  - name: мсп
-    description: Малый и средний бизнес
-
+- name: массовая розница
+  description: Массовый розничный сегмент — физлица
+- name: премиум
+  description: Состоятельные розничные клиенты
+- name: мсп
+  description: Малый и средний бизнес
 own_products:
-  - canonical_name: накопительный счёт
-    category: savings_account
-    metric: rate
-    polarity: higher_is_threat   # выше ставка конкурента = угроза нам
-    current_rate: 14.0
-    margin: 0.02
-    targets: [массовая розница]
-    substitutes: [срочный вклад]  # каннибализирует наш вклад
-    contributes_to_goals:
-      - goal_id: 5154297   # Средний объем привлечённых ресурсов компаний (B-1)
-        weight: 0.3
-
-  - canonical_name: срочный вклад
-    category: term_deposit
-    metric: rate
-    polarity: higher_is_threat
-    current_rate: 12.0
-    margin: 0.03
-    targets: [массовая розница]
-    substitutes: [накопительный счёт]
-    contributes_to_goals:
-      - goal_id: 5154297
-        weight: 0.5
-
-  - canonical_name: потребительский кредит
-    category: consumer_loan
-    metric: rate
-    polarity: lower_is_threat    # ниже ставка конкурента = клиенты уйдут за дешевле
-    current_rate: 22.0
-    margin: 0.05
-    targets: [массовая розница]
-    substitutes: []
-    # прямого аналога цели для потребкредита в выгрузке нет — ждёт техлида
-    contributes_to_goals: []
-
-  - canonical_name: кредитная карта
-    category: credit_card
-    metric: cashback_rate
-    polarity: higher_is_threat   # выше кэшбэк конкурента = угроза
-    current_rate: 5.0
-    margin: 0.04
-    targets: [массовая розница, премиум]
-    substitutes: []
-    contributes_to_goals:
-      - goal_id: 5154231   # Комиссионный доход подразделения (B-1)
-        weight: 0.3
+- canonical_name: накопительный счёт
+  category: savings_account
+  metric: rate
+  polarity: higher_is_threat
+  current_rate: 14.0
+  margin: 0.02
+  targets:
+  - массовая розница
+  substitutes:
+  - срочный вклад
+  - дебетовая карта
+  - брокерский счёт
+  contributes_to_goals:
+  - goal_id: 8000021
+    weight: 0.4
+- canonical_name: срочный вклад
+  category: term_deposit
+  metric: rate
+  polarity: higher_is_threat
+  current_rate: 12.0
+  margin: 0.03
+  targets:
+  - массовая розница
+  substitutes:
+  - накопительный счёт
+  contributes_to_goals:
+  - goal_id: 8000022
+    weight: 0.5
+- canonical_name: потребительский кредит
+  category: consumer_loan
+  metric: rate
+  polarity: lower_is_threat
+  current_rate: 22.0
+  margin: 0.07
+  targets:
+  - массовая розница
+  substitutes:
+  - кредитная карта
+  contributes_to_goals:
+  - goal_id: 8000026
+    weight: 0.4
+- canonical_name: кредитная карта
+  category: credit_card
+  metric: cashback_rate
+  polarity: higher_is_threat
+  current_rate: 5.0
+  margin: 0.05
+  targets:
+  - массовая розница
+  - премиум
+  substitutes:
+  - потребительский кредит
+  contributes_to_goals:
+  - goal_id: 8000027
+    weight: 0.3
+- canonical_name: дебетовая карта
+  category: debit_card
+  metric: cashback_rate
+  polarity: higher_is_threat
+  current_rate: 3.0
+  margin: 0.015
+  targets:
+  - массовая розница
+  - мсп
+  substitutes:
+  - накопительный счёт
+  contributes_to_goals:
+  - goal_id: 8000075
+    weight: 0.2
+- canonical_name: ипотека
+  category: mortgage
+  metric: rate
+  polarity: lower_is_threat
+  current_rate: 18.5
+  margin: 0.025
+  targets:
+  - массовая розница
+  - премиум
+  substitutes: []
+  contributes_to_goals:
+  - goal_id: 8000028
+    weight: 0.5
+- canonical_name: автокредит
+  category: auto_loan
+  metric: rate
+  polarity: lower_is_threat
+  current_rate: 19.0
+  margin: 0.045
+  targets:
+  - массовая розница
+  substitutes: []
+  contributes_to_goals:
+  - goal_id: 8000029
+    weight: 0.4
+- canonical_name: брокерский счёт
+  category: brokerage
+  metric: commission_rate
+  polarity: lower_is_threat
+  current_rate: 0.3
+  margin: 0.01
+  targets:
+  - премиум
+  - массовая розница
+  substitutes:
+  - накопительный счёт
+  contributes_to_goals:
+  - goal_id: 8000076
+    weight: 0.3

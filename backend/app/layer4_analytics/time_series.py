@@ -26,8 +26,53 @@ SENTIMENT_SCORE = {
     "opportunity": 1.0,
 }
 
-_THEME_MONTHLY = """
-MATCH (sig:Signal)-[:BELONGS_TO_THEME]->(:MarketTheme {slug: $slug})
+# A6: доля новых игроков — не входит в формулу TrendStrength на этой итерации,
+# только считается и сохраняется для досье и будущей калибровки.
+NEW_PLAYERS_WINDOW_MONTHS = 3
+
+
+def _shift_months(d: date, delta: int) -> date:
+    month_index = d.month - 1 + delta
+    year = d.year + month_index // 12
+    month = month_index % 12 + 1
+    return date(year, month, 1)
+
+
+def first_seen_months(month_player_pairs: list[tuple[str, str]]) -> dict[str, str]:
+    """{конкурент: самый ранний месяц упоминания в теме} из (месяц, конкурент)."""
+    first: dict[str, str] = {}
+    for month, competitor in sorted(month_player_pairs):
+        first.setdefault(competitor, month)
+    return first
+
+
+def compute_new_players_rate(
+    first_seen: dict[str, str],
+    as_of_month: str,
+    window_months: int = NEW_PLAYERS_WINDOW_MONTHS,
+) -> float:
+    """Доля игроков, впервые замеченных в теме за последние window_months
+    месяцев (включая as_of_month), среди всех уникальных игроков темы по
+    as_of_month включительно (A6). 0.0, если игроков ещё не было вовсе.
+
+    first_seen: {конкурент: 'YYYY-MM-01' первого упоминания в теме} —
+    строится first_seen_months() из полной истории (месяц, конкурент).
+    """
+    as_of = date.fromisoformat(as_of_month)
+    window_start = _shift_months(as_of, -(window_months - 1))
+    total = [c for c, first in first_seen.items() if date.fromisoformat(first) <= as_of]
+    if not total:
+        return 0.0
+    new = [c for c in total if window_start <= date.fromisoformat(first_seen[c]) <= as_of]
+    return len(new) / len(total)
+
+_EXCLUSION_FILTER = (
+    "sig.is_duplicate_of IS NULL AND coalesce(sig.excluded_from_timeseries, false) = false"
+)
+
+_THEME_MONTHLY = f"""
+MATCH (sig:Signal)-[:BELONGS_TO_THEME]->(:MarketTheme {{slug: $slug}})
+WHERE {_EXCLUSION_FILTER}
 OPTIONAL MATCH (sig)-[:CAME_FROM]->(src:Source)
 OPTIONAL MATCH (sig)-[:MENTIONS]->(c:Competitor)
 WITH sig, coalesce(src.source_type, 'unknown') AS source_type,
@@ -45,27 +90,40 @@ RETURN toString(date.truncate('month', sig.date)) AS month,
 ORDER BY month
 """
 
-_TOTAL_MONTHLY = """
+_TOTAL_MONTHLY = f"""
 MATCH (sig:Signal)
+WHERE {_EXCLUSION_FILTER}
 OPTIONAL MATCH (sig)-[:CAME_FROM]->(src:Source)
 RETURN toString(date.truncate('month', sig.date)) AS month,
        coalesce(src.source_type, 'unknown') AS source_type,
        count(DISTINCT sig) AS total_count
 """
 
+# A6: (месяц, конкурент) по всей истории темы — для доли новых игроков.
+# Отдельно от _THEME_MONTHLY: там players собираются per-source_type, здесь
+# нужен per-month список игроков без разбивки, чтобы найти первое появление.
+_THEME_PLAYERS_BY_MONTH = f"""
+MATCH (sig:Signal)-[:BELONGS_TO_THEME]->(:MarketTheme {{slug: $slug}})
+WHERE {_EXCLUSION_FILTER}
+MATCH (sig)-[:MENTIONS]->(c:Competitor)
+RETURN toString(date.truncate('month', sig.date)) AS month,
+       c.canonical_name AS competitor
+"""
+
 _UPSERT = text(
     """
     INSERT INTO time_series_points
       (theme_slug, month, source_type, mention_count, mention_share,
-       sentiment_avg, unique_players)
+       sentiment_avg, unique_players, new_players_rate)
     VALUES
       (:theme_slug, :month, :source_type, :mention_count, :mention_share,
-       :sentiment_avg, :unique_players)
+       :sentiment_avg, :unique_players, :new_players_rate)
     ON CONFLICT (theme_slug, month, source_type) DO UPDATE SET
       mention_count = EXCLUDED.mention_count,
       mention_share = EXCLUDED.mention_share,
       sentiment_avg = EXCLUDED.sentiment_avg,
-      unique_players = EXCLUDED.unique_players
+      unique_players = EXCLUDED.unique_players,
+      new_players_rate = EXCLUDED.new_players_rate
     """
 )
 
@@ -75,6 +133,13 @@ async def refresh_time_series(theme_slug: str) -> int:
     theme_rows = await neo4j_client.execute_read(_THEME_MONTHLY, slug=theme_slug)
     total_rows = await neo4j_client.execute_read(_TOTAL_MONTHLY)
     totals = {(r["month"], r["source_type"]): r["total_count"] for r in total_rows}
+
+    # A6: доля новых игроков — по всей истории темы, без разбивки по
+    # source_type (это свойство темы целиком, не отдельного источника).
+    player_rows = await neo4j_client.execute_read(_THEME_PLAYERS_BY_MONTH, slug=theme_slug)
+    first_seen = first_seen_months(
+        [(r["month"], r["competitor"]) for r in player_rows if r["competitor"]]
+    )
 
     points = []
     for row in theme_rows:
@@ -89,6 +154,11 @@ async def refresh_time_series(theme_slug: str) -> int:
                 "mention_share": row["mention_count"] / total if total else None,
                 "sentiment_avg": row["sentiment_avg"],
                 "unique_players": row["unique_players"],
+                "new_players_rate": (
+                    compute_new_players_rate(first_seen, row["month"])
+                    if first_seen
+                    else None
+                ),
             }
         )
 
@@ -103,7 +173,7 @@ async def refresh_time_series(theme_slug: str) -> int:
 _SELECT_SERIES = text(
     """
     SELECT month, source_type, mention_count, mention_share,
-           sentiment_avg, unique_players
+           sentiment_avg, unique_players, new_players_rate
     FROM time_series_points
     WHERE theme_slug = :theme_slug
       AND month >= (CAST(:up_to AS DATE) - make_interval(months => :window_months))
@@ -119,7 +189,8 @@ async def build_series(
     """Помесячная серия темы, агрегированная по всем типам источников.
 
     Колонки: month, mention_count, mention_share, sentiment_avg,
-    unique_players, source_coverage. Пропущенные месяцы заполняются нулями —
+    unique_players, source_coverage, new_players_rate (A6, справочно — не
+    входит в формулу TrendStrength). Пропущенные месяцы заполняются нулями —
     отсутствие упоминаний тоже сигнал для тренд-теста.
     up_to — граница «по состоянию на дату» для ретро-валидации (T3.11).
     """
@@ -134,6 +205,7 @@ async def build_series(
             sentiment_avg=("sentiment_avg", "mean"),
             unique_players=("unique_players", "max"),
             source_coverage=("source_type", "nunique"),
+            new_players_rate=("new_players_rate", "max"),
         )
         .reset_index()
     )

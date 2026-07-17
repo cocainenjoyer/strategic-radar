@@ -33,8 +33,8 @@ _LINK_SIGNALS = """
 UNWIND $signal_ids AS sid
 MATCH (sig:Signal {signal_id: sid})
 MATCH (t:MarketTheme {slug: $slug})
-MERGE (sig)-[:BELONGS_TO_THEME]->(t)
-SET sig.theme_status = 'classified'
+MERGE (sig)-[r:BELONGS_TO_THEME]->(t)
+SET sig.theme_status = 'classified', r.confidence = 1.0
 """
 
 

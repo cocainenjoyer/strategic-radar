@@ -12,6 +12,21 @@ from app.layer5_recommend.recommender import Recommendation
 
 log = structlog.get_logger()
 
+# Идемпотентность: одна карточка на тройку (сигнал, цель, конкурент) — НЕ
+# просто (сигнал, цель): один сигнал может упоминать несколько конкурентов,
+# угрожающих одной и той же нашей цели (например, 4 банка одновременно вышли
+# в новый ипотечный сегмент) — без competitor в ключе такие карточки
+# схлопывались бы в одну, теряя 3 из 4 реальных находок. Пересчёт ТОГО ЖЕ
+# конкурента на том же сигнале (переобработка документа) по-прежнему
+# заменяет карточку, а не плодит дубль.
+_DELETE_PRIOR = text(
+    """
+    DELETE FROM recommendations
+    WHERE signal_id = :signal_id AND goal_id = :goal_id
+      AND raw_context::jsonb->>'competitor' = :competitor
+    """
+)
+
 _INSERT = text(
     """
     INSERT INTO recommendations
@@ -43,6 +58,14 @@ async def save_recommendation(threat: ScoredThreat, recommendation: Recommendati
         "raw_context": threat.model_dump_json(),
     }
     async with postgres_client.engine.begin() as conn:
+        await conn.execute(
+            _DELETE_PRIOR,
+            {
+                "signal_id": params["signal_id"],
+                "goal_id": params["goal_id"],
+                "competitor": threat.competitor,
+            },
+        )
         row = (await conn.execute(_INSERT, params)).first()
     rec_id = str(row[0]) if row else ""
     log.info("recommendation_saved", id=rec_id, signal_id=threat.signal_id, score=threat.score)

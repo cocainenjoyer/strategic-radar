@@ -87,6 +87,7 @@ THREAT = ScoredThreat(
     proximity=0.625,
     score=0.805,
     passed_threshold=True,
+    stale=False,
     portfolio=PortfolioAnalysis(
         substitutes=["срочный вклад"], net_effect=0.8, verdict="эффект положительный"
     ),

@@ -15,6 +15,7 @@ from app.layer2_extract.gigachat_client import LLMClient
 from app.layer2_extract.usage import BudgetExceededError, reset_run_budget
 from app.layer3_graph.postgres_client import postgres_client
 from app.layer3_graph.writer import write_extraction
+from app.layer4_analytics.signal_validation import validate_and_flag
 from app.layer4_analytics.tactical_scorer import score_signal
 from app.layer5_recommend.recommender import generate_recommendation
 from app.layer5_recommend.repository import save_recommendation
@@ -62,6 +63,9 @@ async def process_pending(llm: LLMClient, limit: int = 10) -> dict[str, int]:
         try:
             extraction = await extract(document, llm)
             signal_id = await write_extraction(document, extraction, source)
+            # A2: дедуп по (конкурент, продукт, тип, ISO-неделя) + отсев по
+            # confidence — до агрегации в тайм-серии, не блокирует тактику.
+            await validate_and_flag(signal_id)
             # Слой 4-5: скоринг и рекомендации по прошедшим порог угрозам
             for threat in await score_signal(signal_id):
                 if threat.passed_threshold:

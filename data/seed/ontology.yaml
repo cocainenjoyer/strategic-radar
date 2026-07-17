@@ -38,7 +38,7 @@ relation_types:
   - {type: HAS_RATE, from: Product, to: NumericFact}
   - {type: TARGETS, from: Product, to: Segment}
   - {type: REGULATES, from: Regulator, to: [Product, Segment]}
-  - {type: BELONGS_TO_THEME, from: Signal, to: MarketTheme}
+  - {type: BELONGS_TO_THEME, from: Signal, to: MarketTheme, attributes: [confidence]}
   - {type: CAME_FROM, from: Signal, to: Source}
   # Сшивка с графом целей (создаются seed-скриптом, не LLM)
   - {type: CONTRIBUTES_TO, from: Product, to: Goal}

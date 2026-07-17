@@ -61,7 +61,21 @@ CREATE INDEX goal_level IF NOT EXISTS FOR (g:Goal) ON (g.level);
 - `source_url: string`
 - `sentiment: string` (`aggressive_move`, `defensive_move`, `neutral`, `opportunity`)
 - `raw_snippet: string` (1-2 предложения из первоисточника)
-- `theme_slugs: [string]` (для быстрой фильтрации без обхода)
+- `theme_slugs: [string]` (для быстрой фильтрации без обхода; уверенность по
+  каждой теме — на ребре `BELONGS_TO_THEME.confidence`, не здесь)
+- `theme_status: string` (`classified` / `unclassified`)
+- `theme_confidence: float` (максимум confidence по темам, для сортировки/фильтра)
+- `extracted_at: datetime` (A1: момент LLM-извлечения, не путать с `date` — датой события)
+- `extractor_version: string` (A1: короткий хеш `extract.md` на момент извлечения —
+  трассируемость, каким промптом извлечён сигнал)
+- `is_duplicate_of: string | null` (A2: signal_id сигнала-оригинала, если это дубль
+  по fingerprint; физически не удаляется, для трассируемости)
+- `excluded_from_timeseries: boolean` (A2: не учитывается при пересчёте тайм-серий —
+  низкая уверенность темы или дубль)
+
+**BELONGS_TO_THEME** (Signal → MarketTheme):
+- `confidence: float` (A1: уверенность LLM именно по этой теме — сигнал может
+  относиться к нескольким темам с разной уверенностью, не только к одной с максимумом)
 
 **Competitor:**
 - `canonical_name: string`
@@ -131,6 +145,10 @@ CREATE TABLE time_series_points (
   mention_share FLOAT,
   sentiment_avg FLOAT,
   unique_players INT DEFAULT 0,
+  new_players_rate FLOAT,  -- миграция 008 (A6): доля новых игроков темы за
+                            -- 3 мес; не разбит по source_type (свойство темы
+                            -- целиком, одинаков во всех строках месяца);
+                            -- НЕ входит в формулу TrendStrength, справочно
   UNIQUE (theme_slug, month, source_type)
 );
 

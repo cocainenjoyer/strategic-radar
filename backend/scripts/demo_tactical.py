@@ -11,6 +11,7 @@ import asyncio
 from datetime import date
 
 import structlog
+from sqlalchemy import text
 
 from app.layer1_ingest.models import RawDocument
 from app.layer1_ingest.sources import load_sources
@@ -24,10 +25,12 @@ from app.layer5_recommend.repository import save_recommendation
 
 log = structlog.get_logger()
 
+DEMO_URL = "https://frankmedia.ru/demo-tactical-001"
+
 DOCUMENT = RawDocument(
     source_id="frank_media",
     source_type="industry_media",
-    url="https://frankmedia.ru/demo-tactical-001",
+    url=DEMO_URL,
     title="Т-Банк повысил ставку по накопительному счёту до 18%",
     raw_text=(
         "Т-Банк объявил о повышении ставки по накопительному счёту до 18% годовых "
@@ -69,9 +72,29 @@ EXTRACTION = ExtractionResult.model_validate(
 )
 
 
+async def wipe_prior() -> None:
+    """Убрать прежние демо-сигналы и их карточки — идемпотентность повторного
+    запуска (иначе в UI копятся одинаковые карточки с одним и тем же демо-URL)."""
+    prior = await neo4j_client.execute_read(
+        "MATCH (s:Signal {source_url: $url}) RETURN s.signal_id AS id", url=DEMO_URL
+    )
+    ids = [r["id"] for r in prior]
+    if ids:
+        async with postgres_client.engine.begin() as conn:
+            await conn.execute(
+                text("DELETE FROM recommendations WHERE signal_id = ANY(:ids)"),
+                {"ids": ids},
+            )
+        await neo4j_client.execute_write(
+            "MATCH (s:Signal {source_url: $url}) DETACH DELETE s", url=DEMO_URL
+        )
+        log.info("demo_tactical_wiped_prior", signals=len(ids))
+
+
 async def main() -> None:
     source = next(s for s in load_sources(only_enabled=False) if s.id == "frank_media")
 
+    await wipe_prior()
     signal_id = await write_extraction(DOCUMENT, EXTRACTION, source)
     print(f"\n1. Сигнал в графе: {signal_id}")
 

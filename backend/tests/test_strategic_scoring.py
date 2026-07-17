@@ -1,5 +1,6 @@
 """Юнит-тесты чистых функций стратегического скоринга (docs/SCORING.md)."""
 
+import inspect
 import math
 import random
 
@@ -83,6 +84,23 @@ def test_trend_strength_from_structural_break() -> None:
 
 def test_business_impact_is_relevance() -> None:
     assert compute_business_impact(0.42) == 0.42
+
+
+def test_trend_strength_and_business_impact_are_independent_branches() -> None:
+    """A5: TrendStrength (тайм-серия) и BusinessImpact (обход графа целей)
+    должны считаться параллельными функциями, не одна из другой — ни одна
+    не принимает выход другой как аргумент. Проверяем на уровне сигнатур:
+    рефакторинг, который бы связал ветки (например, добавил business_impact
+    параметром в compute_trend_strength), сломает этот тест явно."""
+    trend_strength_params = set(inspect.signature(compute_trend_strength).parameters)
+    business_impact_params = set(inspect.signature(compute_business_impact).parameters)
+
+    assert "business_impact" not in trend_strength_params
+    assert "strategic_relevance" not in trend_strength_params
+    assert "persistence" not in business_impact_params
+    assert "duration" not in business_impact_params
+    assert "source_agreement" not in business_impact_params
+    assert "structural_break_score" not in business_impact_params
 
 
 def test_classify_addressing_buckets() -> None:

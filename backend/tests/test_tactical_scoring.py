@@ -7,6 +7,7 @@ from app.layer4_analytics.tactical_scorer import (
     compute_freshness,
     compute_impact,
     compute_proximity,
+    is_stale,
     portfolio_effect,
     total_score,
 )
@@ -35,8 +36,12 @@ def test_impact_heuristics_without_values() -> None:
     assert compute_impact(None, None, None, "regulatory", has_related_theme=True) == 0.7
     assert compute_impact(None, None, None, "regulatory", has_related_theme=False) == 0.4
     assert compute_impact(None, None, None, "m_and_a") == 0.6
+    assert compute_impact(None, None, None, "product_launch") == 0.5
+    assert compute_impact(None, None, None, "strategy_announcement") == 0.45
+    assert compute_impact(None, None, None, "partnership") == 0.35
+    assert compute_impact(None, None, None, "financial_results") == 0.3
     assert compute_impact(None, None, None, "personnel") == 0.2
-    assert compute_impact(None, None, None, "partnership") == 0.3  # default
+    assert compute_impact(None, None, None, "other") == 0.3  # default, тип вне таблицы
 
 
 def test_freshness_decay() -> None:
@@ -51,6 +56,20 @@ def test_proximity() -> None:
     assert compute_proximity(2) == 1.0
     assert compute_proximity(5) == 1.0 / 1.6
     assert compute_proximity(1) == 1.0  # короче прямого не бывает хуже
+
+
+def test_is_stale_within_window() -> None:
+    today = date(2026, 7, 17)
+    assert is_stale(date(2026, 7, 1), today) is False  # 16 дней — свежо
+    assert is_stale(date(2026, 6, 3), today) is False  # 44 дня — ещё в окне (45)
+
+
+def test_is_stale_beyond_window() -> None:
+    today = date(2026, 7, 17)
+    # Ровно тот сценарий, который поднял техлид: новость 7-месячной давности
+    # с большим impact не должна проходить порог, каким бы ни был score.
+    assert is_stale(date(2025, 12, 26), today) is True
+    assert is_stale(date(2026, 6, 1), today) is True  # 46 дней — за окном (45)
 
 
 def test_portfolio_negative_when_substitute_more_marginal() -> None:

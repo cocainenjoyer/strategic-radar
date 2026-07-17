@@ -5,6 +5,7 @@
 JSON — повторный запрос с текстом ошибки (max 2 ретрая, docs/PROMPTS.md).
 """
 
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -33,6 +34,13 @@ MAX_RAW_TEXT_CHARS = 8000
 
 class ExtractionError(Exception):
     """Ответ LLM так и не прошёл валидацию после всех ретраев."""
+
+
+def extractor_version() -> str:
+    """Версия промпта извлечения (A1) — короткий хеш содержимого extract.md.
+    Меняется при любой правке промпта, пишется на Signal для трассируемости:
+    каким промптом извлечён конкретный сигнал."""
+    return hashlib.sha256(PROMPT_FILE.read_bytes()).hexdigest()[:12]
 
 
 def _themes_list() -> str:

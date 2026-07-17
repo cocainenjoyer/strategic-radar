@@ -32,6 +32,7 @@ def _threat(net_effect: float) -> ScoredThreat:
         proximity=0.625,
         score=0.805,
         passed_threshold=True,
+        stale=False,
         portfolio=PortfolioAnalysis(
             substitutes=["срочный вклад"],
             net_effect=net_effect,
