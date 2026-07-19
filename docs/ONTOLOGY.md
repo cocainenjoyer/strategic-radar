@@ -45,6 +45,7 @@
 - `(Product)-[:HAS_RATE]->(NumericFact)` — если нужна история изменений; иначе `rate` как атрибут `Product`
 - `(Product)-[:TARGETS]->(Segment)`
 - `(Regulator)-[:REGULATES]->(Product|Segment)`
+- `(Regulator)-[:SET_RATE]->(NumericFact)` — регулятор установил числовое значение параметра (ставка, лимит, норматив); макрособытия вида "ЦБ повысил ключевую ставку" (T4, гибкий обход, 2026-07-17)
 - `(Signal)-[:BELONGS_TO_THEME]->(MarketTheme)`
 - `(Signal)-[:CAME_FROM]->(Source)`
 

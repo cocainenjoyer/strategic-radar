@@ -116,34 +116,44 @@ def compute_proximity(path_length):
     return 1.0 / (1.0 + 0.2 * max(path_length - 2, 0))
 ```
 
-### Cypher для обхода графа
+### Обход графа — гибкий, переменной длины (2026-07-17, архитектурное ревью)
 
-Поиск путей от нового сигнала до наших целей (уровень B-1):
+Раньше здесь был один жёсткий Cypher-шаблон под единственный сценарий
+("конкурент запустил похожий продукт") плюс отдельный "fallback"-запрос по
+совпадению категории. Оба заменены одним гибким запросом переменной длины —
+он находит путь для ЛЮБОГО состава графа (конкурентный сценарий, сценарий с
+регулятором и т.д.), не предполагая заранее конкретную топологию:
 
 ```cypher
-MATCH path = (sig:Signal {id: $signal_id})
-       -[:MENTIONS]->(comp:Competitor)
-       -[:LAUNCHED]->(cprod:Product)
-       -[:TARGETS]->(seg:Segment)
-       <-[:TARGETS]-(ourprod:Product {owner: 'OwnCompany'})
-       -[:CONTRIBUTES_TO]->(goal:Goal)
-WHERE comp.canonical_name <> 'OwnCompany'
-RETURN
-  sig,
-  comp.canonical_name AS competitor_name,
-  cprod.canonical_name AS competitor_product,
-  cprod.rate AS competitor_value,
-  seg.name AS segment,
-  ourprod.canonical_name AS our_product,
-  ourprod.rate AS our_value,
-  ourprod.polarity AS polarity,
-  goal.goal_id AS goal_id,
-  goal.name AS goal_name,
-  goal.level AS goal_level,
-  length(path) AS path_length
+MATCH path = (sig:Signal {signal_id: $signal_id})-[*1..5]-(goal:Goal)
+WHERE NONE(n IN nodes(path) WHERE n:ManagementLevel OR n:Manager)
+  AND ALL(n IN nodes(path)[1..-1] WHERE NOT n:Signal)
+RETURN [n IN nodes(path) | {labels: labels(n), props: properties(n)}] AS path_nodes,
+       [r IN relationships(path) | type(r)] AS path_rel_types,
+       length(path) AS path_length
+ORDER BY path_length ASC
 ```
 
-Аналогичный запрос для `rate_change` сигналов на существующих продуктах (не `product_launch`) — использует связь `HAS_RATE` вместо `LAUNCHED`.
+Состав найденного пути (`PathContext`, `backend/app/layer4_analytics/tactical_scorer.py`)
+определяет формулу Impact — конкурентная (`compute_competitive_impact`),
+регуляторная (Часть B) или средний балл 0.5, если специфичной формулы для
+такого состава пока нет (путь найден, но не отсекаем сигнал целиком).
+
+**Категорийное обогащение — доменное правило, не топология.** LLM часто не
+извлекает `TARGETS→Segment` для продукта конкурента, тогда честный обход по
+рёбрам не находит пути через общий сегмент — и это корректно, такого пути в
+графе действительно нет. Прежний "fallback"-запрос маскировал этот пробел,
+но НЕ был реальным путём в графе: он склеивал два несвязанных `MATCH` через
+совпадение `category` в `WHERE`. При этом он также не проверял, что продукт
+конкурента упомянут ИМЕННО в этом сигнале — конкурент, упомянутый в сигнале
+по одному поводу, подтягивал ЛЮБОЙ его продукт, запущенный по совсем другому
+сигналу когда-либо (на реальных данных это давало карточки вида "ВТБ запустил
+QR-оплату в Аргентине → угроза нашей ипотеке" — конкурент реальный, но
+продукт из другого события целиком). Новое обогащение (см.
+`_MENTIONED_COMPETITOR_PRODUCTS_QUERY`) сохраняет само доменное правило
+("сравнивать по категории, если сегмента нет"), но требует, чтобы САМ сигнал
+упоминал и конкурента, и его продукт — `(sig)-[:MENTIONS]->(cprod)` — и не
+выдаёт эту точечную догрузку за найденный путь по рёбрам.
 
 ---
 

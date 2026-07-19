@@ -1,20 +1,51 @@
-"""Демо-тайм-серия стратегического контура (T4, подготовка к демо 2026-07-17).
+"""Демо-сценарии стратегического контура (T4, подготовка к демо 2026-07-17;
+расширено 2026-07-17 вечером — три сценария вместо одного).
 
 Полноценных исторических данных (24+ мес.) для настоящего backtesting нет
 и за день не появится — честное ограничение MVP. Цель этого скрипта — не
 притвориться, что тренд найден на реальных данных, а показать, что
 математический пайплайн (условная STL → Манн-Кендалл → Sen's slope →
-Change Point → TrendStrength/BusinessImpact) работает целиком, на
-прозрачно помеченных демо-точках (is_demo_data=true, миграция 009).
+Change Point → TrendStrength/BusinessImpact) реально считает, на прозрачно
+помеченных демо-точках (is_demo_data=true, миграция 009).
 
-Тема — physical_network_transformation («Трансформация розничной сети»):
-реальная тема из themes.yaml, выбрана НЕ как заглушка demo_deposit_rates
-(та уже занята более ранним демо стратегического контура), а потому что
-у нас пока нет НИ ОДНОГО реального сигнала по ней — 0 риска смешать
-синтетику с уже накопленными реальными точками.
+Три сценария показывают три разные грани пайплайна, а не один и тот же
+случай трижды:
 
-# TODO: продуктовое решение — два отклонения от буквального задания, оба
-# ради его же цели ("показать, что математика реально что-то делает"):
+1. **physical_network_transformation** («Трансформация розничной сети») —
+   монотонный рост + годовая сезонность. Реальная тема из themes.yaml
+   (выбрана без единого реального сигнала — 0 риска смешения с синтетикой).
+   TrendStrength ≈ 1.0 — чистый учебный случай, откуда и начали.
+
+2. **demo_fee_disclosure_shock** («Регуляторное ужесточение раскрытия
+   комиссий») — структурный сдвиг: 24 месяца плато, затем резкий скачок
+   уровня (регуляторное решение) и новое плато с лёгким затуханием.
+   Показывает, зачем нужен Change Point (T3.13) отдельно от Манн-Кендалла —
+   ChangePoint.score здесь ≈0.98, доминирует над монотонным сигналом.
+
+3. **demo_loyalty_partnerships_drift** («Партнёрские кэшбэк-программы») —
+   слабый, неочевидный рост: небольшой наклон, много шума, три типа
+   источников расходятся во мнениях (значим только 1 из 3 по отдельности).
+   TrendStrength ≈ 0.666 — едва выше порога 0.6, а не на потолке. Ближе к
+   тому, как в реальности выглядит пограничная находка, а не витрина.
+
+Сценарии 2 и 3 — полностью синтетические MarketTheme-узлы, не из
+themes.yaml, созданы тем же MERGE-паттерном, что и demo_deposit_rates
+(seed_demo_history.py). Специально НЕ переиспользуют реальные темы из
+themes.yaml: после недельного реального прогона у каждой такой темы уже
+есть 1-3 реальных сигнала (industry_media, тот же source_type, что и у
+демо-серий) — подмешивание либо тихо перезаписало бы реальную точку через
+ON CONFLICT (theme_slug, month, source_type), либо исказило бы агрегат на
+пару процентов. Та же причина, по которой сценарий 1 в своё время выбрал
+physical_network_transformation, а не занятую тему.
+
+Все три сценария используют один и тот же принцип подбора параметров:
+числа не подогнаны под желаемый вывод произвольно, а эмпирически проверены
+скриптом на реальных analyze_trend/compute_structural_break/
+compute_source_agreement — то же соображение, что и в T3.12/A4 (см. TODO
+ниже про 24 vs 36 точек).
+
+# TODO: продуктовое решение — два отклонения от буквального задания (сценарий
+# 1), оба ради его же цели ("показать, что математика реально что-то делает"):
 # 1. Значения "0.03-0.09" из задания похожи на mention_share (долю), но
 #    пайплайн тренд-тестов (strategic_scorer.SERIES_VALUE_COLUMN) считает
 #    по mention_count — целочисленной колонке. Сохранён смысл (рост ~3х
@@ -27,7 +58,8 @@ Change Point → TrendStrength/BusinessImpact) работает целиком, 
 #    лаге 12 остаётся <0.4 почти при любой амплитуде сезонности). С 36
 #    точками (3 полных годовых цикла) ACF уверенно проходит порог. Без
 #    этого пункт "показать что STL реально что-то делает" невыполним в
-#    принципе — поэтому 36, не 24.
+#    принципе — поэтому 36, не 24. Сценарии 2 и 3 не сезонные (STL им не
+#    нужна), но оставлены на том же окне 36 мес. для единообразия графиков.
 
 Запуск из backend/: python -m scripts.generate_demo_timeseries [--wipe]
 """
@@ -36,6 +68,7 @@ import argparse
 import asyncio
 import math
 import random
+from dataclasses import dataclass, field
 from datetime import date
 
 import structlog
@@ -50,19 +83,7 @@ from app.layer5_recommend.briefing_repository import save_briefing
 
 log = structlog.get_logger()
 
-DEMO_SLUG = "physical_network_transformation"
 MONTHS = 36
-SEASONAL_AMPLITUDE = 0.7  # доля от уровня тренда — см. TODO выше
-# Один тип источника, не три (задание явно разрешает: "не нужно генерировать
-# несколько тем или сложные сценарии — одной ясной серии достаточно"). Заодно
-# избегает искусственного разбавления сигнала при делении на 3 части: у трёх
-# независимо зашумлённых third-share серий Манн-Кендалл на некоторых не
-# находит значимости (SourceAgreement обнуляется), хотя агрегат — чистый
-# тренд. Одна серия = SourceAgreement тривиально либо 0, либо 1 (согласны
-# сама с собой), без этого артефакта.
-SOURCE_TYPES = ["industry_media"]
-SOURCE_SHARE = [1.0]
-DEMO_MARKER = "[ДЕМО-ДАННЫЕ, синтетическая серия] "
 
 _UPSERT = text(
     """
@@ -87,78 +108,191 @@ def _month(offset_back: int) -> date:
     return date(year, month, 1)
 
 
-def _base_mention_count(month_index: int) -> float:
-    """Монотонный рост ~3х за период (3 → ~9) + годовая сезонность (синус,
-    амплитуда SEASONAL_AMPLITUDE от уровня тренда — см. TODO в шапке файла)."""
-    trend = 3.0 + (9.0 - 3.0) * (month_index / (MONTHS - 1))
-    seasonal = trend * SEASONAL_AMPLITUDE * math.sin(2 * math.pi * month_index / 12)
-    return max(0.5, trend + seasonal)
+@dataclass
+class Scenario:
+    slug: str
+    demo_marker: str
+    # Только для синтетических тем (is_real_theme=False) — создаются MERGE'ем,
+    # как demo_deposit_rates. Для реальной темы (сценарий 1) игнорируются.
+    theme_name: str
+    theme_description: str
+    is_real_theme: bool
+    # Ключевое слово для поиска Goal{level:'B'} через CONTAINS — так же, как
+    # уже делал сценарий 1 для physical_network_transformation.
+    b_goal_keyword: str
+    # source_type -> генератор ряда длиной MONTHS
+    series_by_source: dict[str, list[float]] = field(default_factory=dict)
 
 
-async def seed(rng: random.Random) -> None:
-    exists = await neo4j_client.execute_read(
-        "MATCH (t:MarketTheme {slug: $slug}) RETURN count(t) AS n", slug=DEMO_SLUG
-    )
-    if not exists or not exists[0]["n"]:
-        raise SystemExit(
-            f"Тема {DEMO_SLUG!r} не найдена в графе — запусти сначала "
-            "scripts.seed_ontology (сеет темы из themes.yaml)"
+def _seasonal_growth_series(rng: random.Random) -> list[float]:
+    """Сценарий 1: монотонный рост ~3х + годовая сезонность (не изменено)."""
+    seasonal_amplitude = 0.7
+    values = []
+    for i in range(MONTHS):
+        trend = 3.0 + (9.0 - 3.0) * (i / (MONTHS - 1))
+        seasonal = trend * seasonal_amplitude * math.sin(2 * math.pi * i / 12)
+        base = max(0.5, trend + seasonal)
+        noisy = base * rng.uniform(0.96, 1.04)
+        values.append(max(0.5, noisy))
+    return values
+
+
+def _structural_break_series(rng: random.Random) -> list[float]:
+    """Сценарий 2: плато 24 мес., резкий скачок уровня, новое плато 12 мес.
+    Эмпирически: structural_break_score=1.0, persistence≈1.0 тоже (Манн-
+    Кендалл честно видит такой большой сдвиг не хуже change-point теста —
+    не пытаемся искусственно испортить один тест ради другого), но
+    Duration=0.33 — скачок недавний, треть окна. TrendStrength≈1.0.
+
+    ВАЖНО про базовый уровень: 3.0 с ±15% шумом после округления до целого
+    mention_count почти всегда даёт одно и то же число (2.55-3.45 → почти
+    всегда round=3) — плоский по МОДУЛЮ ряд без реальной вариации соседних
+    разностей. Это вырождает MAD-оценку шума в penalty Pelt почти до нуля,
+    и Pelt плодит лишние ложные сломы на пустом месте (проверено эмпирически
+    на этом же коде — с базой 3.0 ловится break_index≈30, а не настоящий
+    скачок на 24-м месяце). Поднят базовый уровень до 6.0/15.0 и шум до
+    ±25%/±15% — тогда округление даёт настоящий разброс соседних значений,
+    Pelt больше не вырождается, break_index стабильно = 24 на разных seed."""
+    values = []
+    for i in range(MONTHS):
+        if i < 24:
+            noisy = 6.0 * rng.uniform(0.75, 1.25)
+        else:
+            noisy = 15.0 * rng.uniform(0.85, 1.15)
+        values.append(max(0.5, noisy))
+    return values
+
+
+def _linear_drift(rng: random.Random, start: float, end: float, noise_frac: float) -> list[float]:
+    values = []
+    for i in range(MONTHS):
+        trend = start + (end - start) * (i / (MONTHS - 1))
+        noisy = trend * rng.uniform(1 - noise_frac, 1 + noise_frac)
+        values.append(max(0.3, noisy))
+    return values
+
+
+def _weak_growth_series_by_source(seed: int) -> dict[str, list[float]]:
+    """Сценарий 3: слабый рост, три источника расходятся во мнениях.
+    Эмпирически (seed=10 фиксирован намеренно, не перебирать без причины):
+    суммарный ряд — persistence≈1.0, но source_agreement=0.33 (значим
+    только industry_media, business_media и regulator_press тест не
+    проходят по отдельности) → trend_strength≈0.666, едва выше порога 0.6."""
+    configs = [
+        ("industry_media", 2.0, 3.0, 0.45),
+        ("business_media", 1.2, 1.8, 0.60),
+        ("regulator_press", 0.8, 1.0, 0.90),
+    ]
+    return {
+        source_type: _linear_drift(random.Random(seed + 100 + j), start, end, noise)
+        for j, (source_type, start, end, noise) in enumerate(configs)
+    }
+
+
+def _build_scenarios() -> list[Scenario]:
+    return [
+        Scenario(
+            slug="physical_network_transformation",
+            demo_marker="[ДЕМО-ДАННЫЕ, синтетическая серия] ",
+            theme_name="",
+            theme_description="",
+            is_real_theme=True,
+            b_goal_keyword="цифровых продаж",
+            series_by_source={"industry_media": _seasonal_growth_series(random.Random(20260717))},
+        ),
+        Scenario(
+            slug="demo_fee_disclosure_shock",
+            demo_marker="[ДЕМО-ДАННЫЕ, структурный сдвиг] ",
+            theme_name="[ДЕМО] Регуляторное ужесточение раскрытия комиссий",
+            theme_description=(
+                "Синтетическая тема: демонстрация Change Point Detection (T3.13) "
+                "на резком, необратимом сдвиге уровня после решения регулятора"
+            ),
+            is_real_theme=False,
+            b_goal_keyword="регулятора",
+            series_by_source={"industry_media": _structural_break_series(random.Random(4242))},
+        ),
+        Scenario(
+            slug="demo_loyalty_partnerships_drift",
+            demo_marker="[ДЕМО-ДАННЫЕ, слабый/неочевидный тренд] ",
+            theme_name="[ДЕМО] Партнёрские кэшбэк-программы",
+            theme_description=(
+                "Синтетическая тема: демонстрация пограничного случая — слабый "
+                "рост, источники расходятся во мнениях, порог пройден не с "
+                "запасом"
+            ),
+            is_real_theme=False,
+            b_goal_keyword="лояльности",
+            series_by_source=_weak_growth_series_by_source(seed=10),
+        ),
+    ]
+
+
+async def _ensure_theme(scenario: Scenario) -> None:
+    if scenario.is_real_theme:
+        exists = await neo4j_client.execute_read(
+            "MATCH (t:MarketTheme {slug: $slug}) RETURN count(t) AS n", slug=scenario.slug
+        )
+        if not exists or not exists[0]["n"]:
+            raise SystemExit(
+                f"Тема {scenario.slug!r} не найдена в графе — запусти сначала "
+                "scripts.seed_ontology (сеет темы из themes.yaml)"
+            )
+    else:
+        await neo4j_client.execute_write(
+            "MERGE (t:MarketTheme {slug: $slug}) SET t.name = $name, t.description = $desc",
+            slug=scenario.slug,
+            name=scenario.theme_name,
+            desc=scenario.theme_description,
         )
 
-    # themes.yaml related_goal_ids не заполнен ни для одной темы (TODO там же
-    # в файле) — без хотя бы одной RELATES_TO->Goal{level:B} BusinessImpact
-    # всегда 0 и досье не создаётся ни для одной темы вообще, демо-контур
-    # включая. Тот же приём, что seed_demo_history.py уже использовал для
-    # demo_deposit_rates — берём ближайшую по смыслу реальную B-цель.
     linked = await neo4j_client.execute_read(
         "MATCH (:MarketTheme {slug: $slug})-[:RELATES_TO]->(:Goal {level:'B'}) "
         "RETURN count(*) AS n",
-        slug=DEMO_SLUG,
+        slug=scenario.slug,
     )
     if not linked[0]["n"]:
         await neo4j_client.execute_write(
             """
             MATCH (t:MarketTheme {slug: $slug})
-            MATCH (g:Goal {level: 'B'}) WHERE g.name CONTAINS 'цифровых продаж'
+            MATCH (g:Goal {level: 'B'}) WHERE g.name CONTAINS $keyword
             WITH t, g LIMIT 1
             MERGE (t)-[:RELATES_TO]->(g)
             """,
-            slug=DEMO_SLUG,
+            slug=scenario.slug,
+            keyword=scenario.b_goal_keyword,
         )
-        log.info("demo_theme_linked_to_b_goal", theme=DEMO_SLUG)
+        log.info("demo_theme_linked_to_b_goal", theme=scenario.slug)
 
+
+async def seed_scenario(scenario: Scenario) -> None:
+    await _ensure_theme(scenario)
+
+    aux_rng = random.Random(hash(scenario.slug) & 0xFFFFFFFF)
     async with postgres_client.engine.begin() as conn:
         for i in range(MONTHS):
-            base = _base_mention_count(i)
-            for source_type, share in zip(SOURCE_TYPES, SOURCE_SHARE, strict=True):
-                # ±4%, не ±15% — "небольшой шум" из задания, но не настолько
-                # сильный, чтобы утопить откалиброванный ACF-сигнал сезонности
-                # (см. TODO выше — с бОльшим шумом ACF на лаге 12 нестабильно
-                # проваливается ниже порога 0.4 в зависимости от конкретного
-                # шумового драва, STL то применяется, то нет непредсказуемо).
-                noisy = base * share * rng.uniform(0.96, 1.04)
-                count = max(1, round(noisy))
+            for source_type, series in scenario.series_by_source.items():
+                count = max(1, round(series[i]))
                 await conn.execute(
                     _UPSERT,
                     {
-                        "theme_slug": DEMO_SLUG,
+                        "theme_slug": scenario.slug,
                         "month": _month(MONTHS - 1 - i),
                         "source_type": source_type,
                         "mention_count": count,
-                        "sentiment_avg": round(-0.2 + rng.uniform(-0.1, 0.1), 3),
-                        "unique_players": rng.randint(2, 5),
+                        "sentiment_avg": round(-0.2 + aux_rng.uniform(-0.1, 0.1), 3),
+                        "unique_players": aux_rng.randint(2, 5),
                     },
                 )
-    log.info("demo_timeseries_seeded", theme=DEMO_SLUG, months=MONTHS)
+    log.info("demo_timeseries_seeded", theme=scenario.slug, months=MONTHS)
 
 
-async def run_pipeline() -> None:
+async def run_pipeline(scenario: Scenario, theme_display_name: str) -> None:
     """Полный стратегический пайплайн на демо-серии — то же, что делает
     run_strategic_analysis() для реальных тем, но напрямую и с явным выводом
-    цифр, чтобы на демо было видно, что математика реально считает."""
-    score = await score_theme(DEMO_SLUG, MONTHS)
-    print("\n=== Стратегический пайплайн на демо-серии ===")
-    print(f"Тема: {DEMO_SLUG}")
+    цифр, чтобы было видно, что математика реально считает."""
+    score = await score_theme(scenario.slug, MONTHS)
+    print(f"\n=== Стратегический пайплайн: {scenario.slug} ===")
     print(f"STL применена: {score.analysis.stl_applied}")
     print(f"Тренд (Манн-Кендалл): {score.analysis.trend}, "
           f"p-value={score.analysis.p_value}")
@@ -177,17 +311,16 @@ async def run_pipeline() -> None:
         )
         return
 
-    theme_name = "Трансформация розничной сети"
-    series = await build_series(DEMO_SLUG, MONTHS)
-    narrative = template_narrative(score, theme_name, series)
+    series = await build_series(scenario.slug, MONTHS)
+    narrative = template_narrative(score, theme_display_name, series)
     # Явная демо-пометка — видна и в списке досье (headline), и в деталях
     # (essence), чтобы на защите было прозрачно: это не находка на реальном
-    # рынке, а демонстрация работы математики (см. промпт подготовки к демо).
-    narrative["headline"] = DEMO_MARKER + narrative["headline"]
-    narrative["essence"] = DEMO_MARKER + narrative["essence"]
+    # рынке, а демонстрация работы математики.
+    narrative["headline"] = scenario.demo_marker + narrative["headline"]
+    narrative["essence"] = scenario.demo_marker + narrative["essence"]
 
     briefing_id = await save_briefing(
-        theme_slug=DEMO_SLUG,
+        theme_slug=scenario.slug,
         score_fields={
             "trend_score": score.trend_score,
             "trend_strength": score.trend_strength,
@@ -209,29 +342,45 @@ async def run_pipeline() -> None:
     print(f"\nДосье создано: {briefing_id} (headline помечен как демо-данные)")
 
 
-async def wipe() -> None:
+_THEME_DISPLAY_NAMES = {
+    "physical_network_transformation": "Трансформация розничной сети",
+    "demo_fee_disclosure_shock": "Регуляторное ужесточение раскрытия комиссий",
+    "demo_loyalty_partnerships_drift": "Партнёрские кэшбэк-программы",
+}
+
+
+async def wipe_scenario(scenario: Scenario) -> None:
     async with postgres_client.engine.begin() as conn:
         await conn.execute(
             text("DELETE FROM time_series_points WHERE theme_slug = :slug"),
-            {"slug": DEMO_SLUG},
+            {"slug": scenario.slug},
         )
         await conn.execute(
             text("DELETE FROM strategic_briefings WHERE theme_slug = :slug"),
-            {"slug": DEMO_SLUG},
+            {"slug": scenario.slug},
         )
-    log.info("demo_timeseries_wiped", theme=DEMO_SLUG)
+    if not scenario.is_real_theme:
+        # Синтетический узел темы — удаляем целиком (как demo_deposit_rates).
+        # Реальную тему (сценарий 1) не трогаем, она из themes.yaml.
+        await neo4j_client.execute_write(
+            "MATCH (t:MarketTheme {slug: $slug}) DETACH DELETE t", slug=scenario.slug
+        )
+    log.info("demo_timeseries_wiped", theme=scenario.slug)
 
 
 async def main() -> None:
-    parser = argparse.ArgumentParser(description="Демо-тайм-серия стратегического контура")
+    parser = argparse.ArgumentParser(description="Демо-сценарии стратегического контура")
     parser.add_argument("--wipe", action="store_true")
     args = parser.parse_args()
 
+    scenarios = _build_scenarios()
     if args.wipe:
-        await wipe()
+        for scenario in scenarios:
+            await wipe_scenario(scenario)
     else:
-        await seed(random.Random(20260717))
-        await run_pipeline()
+        for scenario in scenarios:
+            await seed_scenario(scenario)
+            await run_pipeline(scenario, _THEME_DISPLAY_NAMES[scenario.slug])
 
     await neo4j_client.close()
     await postgres_client.close()

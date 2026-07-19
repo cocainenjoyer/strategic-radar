@@ -123,12 +123,13 @@ async def test_write_extraction_full_trace(cleanup: None) -> None:
     assert rows[0]["has_extracted_at"] is True
     assert rows[0]["extractor_version"] is not None and len(rows[0]["extractor_version"]) == 12
 
-    # MENTIONS: два узла (конкурент и продукт), NumericFact не упоминается
+    # MENTIONS: конкурент, продукт и NumericFact (T4, Часть B — без этого
+    # нельзя отличить числовой факт ИЗ ЭТОГО сигнала от других исторических)
     rows = await neo4j_client.execute_read(
-        "MATCH (sig:Signal {signal_id: $id})-[:MENTIONS]->(e) RETURN count(e) AS n",
+        "MATCH (sig:Signal {signal_id: $id})-[:MENTIONS]->(e) RETURN labels(e)[0] AS label",
         id=signal_id,
     )
-    assert rows[0]["n"] == 2
+    assert sorted(r["label"] for r in rows) == ["Competitor", "NumericFact", "Product"]
 
 
 async def test_product_category_normalization(cleanup: None) -> None:

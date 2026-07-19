@@ -32,12 +32,13 @@ entity_types:
     attributes: [name, description]
 
 relation_types:
-  - {type: MENTIONS, from: Signal, to: [Competitor, Product, Segment, Person, Regulator]}
+  - {type: MENTIONS, from: Signal, to: [Competitor, Product, Segment, Person, Regulator, NumericFact]}
   - {type: LAUNCHED, from: Competitor, to: Product}
   - {type: PARTNERED_WITH, from: Competitor, to: Competitor}
   - {type: HAS_RATE, from: Product, to: NumericFact}
   - {type: TARGETS, from: Product, to: Segment}
   - {type: REGULATES, from: Regulator, to: [Product, Segment]}
+  - {type: SET_RATE, from: Regulator, to: NumericFact}
   - {type: BELONGS_TO_THEME, from: Signal, to: MarketTheme, attributes: [confidence]}
   - {type: CAME_FROM, from: Signal, to: Source}
   # Сшивка с графом целей (создаются seed-скриптом, не LLM)

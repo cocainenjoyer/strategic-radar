@@ -100,3 +100,75 @@ async def test_score_signal_stale_never_passes_despite_high_score(
     assert t.impact == 0.8  # тот же большой разрыв, что и в свежем тесте
     assert t.stale is True
     assert t.passed_threshold is False  # несмотря на большой impact
+
+
+# ---------- Часть B: сценарий с регулятором (ключевая ставка ЦБ) ----------
+
+REGULATORY_SIGNAL_ID = "test-scoring-regulatory-0001"
+
+
+@pytest.fixture
+async def regulatory_graph(neo4j_available: bool) -> AsyncIterator[None]:
+    """Реальный продукт «потребительский кредит» (owner=OwnCompany) уже есть
+    в графе — не создаём конфликтующий дубль (уникальность Product по
+    canonical_name+owner), а точечно пристёгиваем тестовую цель к нему
+    отдельным CONTRIBUTES_TO, не трогая существующие связи узла."""
+    await neo4j_client.execute_write(
+        f"""
+        CREATE (sig:Signal {{signal_id: '{REGULATORY_SIGNAL_ID}', type: 'regulatory',
+            date: date('2026-07-17'), source_url: 'https://x/test-scoring-regulatory',
+            sentiment: 'neutral', raw_snippet: 'ЦБ повысил ключевую ставку до 19%',
+            theme_slugs: []}})
+        CREATE (src:Source {{url: 'https://x/feed-test-scoring-regulatory',
+            source_type: 'regulator_press', credibility: 1.0}})
+        CREATE (sig)-[:CAME_FROM]->(src)
+        CREATE (reg:Regulator {{canonical_name: 'тестскоринг ЦБ РФ'}})
+        CREATE (fact:NumericFact {{uuid: 'test-scoring-regulatory-fact', value: 19.0,
+            unit: '%', kind: 'key_rate'}})
+        CREATE (goal:Goal {{goal_id: {GOAL_ID + 1}, name: 'тестскоринг цель регулятор',
+            level: 'B-1'}})
+        CREATE (sig)-[:MENTIONS]->(reg)
+        CREATE (sig)-[:MENTIONS]->(fact)
+        CREATE (reg)-[:SET_RATE]->(fact)
+        WITH goal
+        MATCH (p:Product {{canonical_name: 'потребительский кредит', owner: 'OwnCompany'}})
+        CREATE (p)-[:CONTRIBUTES_TO]->(goal)
+        """
+    )
+    yield
+    await neo4j_client.execute_write(
+        f"""
+        MATCH (p:Product {{canonical_name: 'потребительский кредит', owner: 'OwnCompany'}})
+              -[r:CONTRIBUTES_TO]->(g:Goal {{goal_id: {GOAL_ID + 1}}})
+        DELETE r
+        """
+    )
+    await neo4j_client.execute_write(
+        """
+        MATCH (n)
+        WHERE (n.canonical_name IS NOT NULL AND n.canonical_name STARTS WITH 'тестскоринг')
+           OR (n.name IS NOT NULL AND toString(n.name) STARTS WITH 'тестскоринг')
+           OR n.signal_id = $sig OR n.uuid = 'test-scoring-regulatory-fact'
+           OR (n.url IS NOT NULL AND n.url CONTAINS 'test-scoring-regulatory')
+        DETACH DELETE n
+        """,
+        sig=REGULATORY_SIGNAL_ID,
+    )
+
+
+async def test_score_signal_regulatory_opportunity_end_to_end(
+    regulatory_graph: None,
+) -> None:
+    """Сквозной прогон сценария с регулятором (Часть B): score_signal должен
+    найти путь через macro-обогащение (не через рёбра — их для этой пары нет)
+    и вернуть impact_nature=opportunity для потребкредита, без конкурента."""
+    threats = await score_signal(REGULATORY_SIGNAL_ID, now=date(2026, 7, 17))
+
+    ours = [t for t in threats if t.goal_id == GOAL_ID + 1]
+    assert len(ours) == 1
+    t = ours[0]
+    assert t.competitor is None
+    assert t.regulator == "тестскоринг ЦБ РФ"
+    assert t.our_product == "потребительский кредит"
+    assert t.impact_nature == "opportunity"
+    assert t.impact > 0

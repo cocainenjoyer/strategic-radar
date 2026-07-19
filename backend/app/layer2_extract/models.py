@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 
 EntityType = Literal["Competitor", "Product", "Segment", "NumericFact", "Regulator", "Person"]
 RelationType = Literal[
-    "LAUNCHED", "HAS_RATE", "TARGETS", "REGULATES", "PARTNERED_WITH", "LED_BY"
+    "LAUNCHED", "HAS_RATE", "TARGETS", "REGULATES", "PARTNERED_WITH", "LED_BY", "SET_RATE"
 ]
 SignalType = Literal[
     "product_launch",

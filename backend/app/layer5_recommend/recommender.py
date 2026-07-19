@@ -37,10 +37,15 @@ class Recommendation(BaseModel):
 
 
 def build_prompt(threat: ScoredThreat) -> str:
-    facts = (
-        f"{threat.raw_snippet}. Тип сигнала: {threat.signal_type}, "
-        f"дата: {threat.signal_date}, конкурент: {threat.competitor}"
-    )
+    facts = f"{threat.raw_snippet}. Тип сигнала: {threat.signal_type}, дата: {threat.signal_date}"
+    # Конкурентный сценарий — упомянуть конкурента; регуляторный (Часть B) —
+    # регулятора. threat.competitor теперь Optional (гибкий обход, A часть) —
+    # печатать "конкурент: None" для регуляторного сценария было бы фактически
+    # неверно и могло бы сбить модель с толку.
+    if threat.competitor is not None:
+        facts += f", конкурент: {threat.competitor}"
+    elif threat.regulator is not None:
+        facts += f", регулятор: {threat.regulator}"
     if threat.competitor_value is not None:
         facts += f", значение метрики конкурента: {threat.competitor_value}"
     our = threat.our_product
@@ -60,6 +65,7 @@ def build_prompt(threat: ScoredThreat) -> str:
         .replace("{{PROXIMITY}}", str(threat.proximity))
         .replace("{{TOTAL_SCORE}}", str(threat.score))
         .replace("{{PORTFOLIO_ANALYSIS}}", portfolio)
+        .replace("{{IMPACT_NATURE}}", threat.impact_nature or "—")
     )
 
 
@@ -70,15 +76,20 @@ def _strip_json(text: str) -> str:
 
 def template_recommendation(threat: ScoredThreat) -> Recommendation:
     """Детерминированный fallback без LLM."""
+    if threat.impact_nature == "opportunity":
+        return _template_opportunity(threat)
+
+    # Угроза (конкурентный сценарий или регуляторная угроза, Часть B) —
+    # actor может быть конкурентом ИЛИ регулятором, threat.competitor теперь
+    # Optional (A часть, гибкий обход).
+    actor = threat.competitor or threat.regulator or "Событие"
     direct_ok = threat.portfolio is None or threat.portfolio.net_effect >= 0
     cannibalized = (
         ", ".join(threat.portfolio.substitutes)
         if threat.portfolio and threat.portfolio.substitutes
         else None
     )
-    headline = (
-        f"{threat.competitor}: {threat.raw_snippet} — затронута цель «{threat.goal_name}»"
-    )
+    headline = f"{actor}: {threat.raw_snippet} — затронута цель «{threat.goal_name}»"
     variants = [
         Variant(
             label="Прямая ценовая реакция",
@@ -103,6 +114,32 @@ def template_recommendation(threat: ScoredThreat) -> Recommendation:
             description="Зафиксировать событие, отслеживать динамику притока 2-4 недели.",
             pros="Нулевая стоимость, нет риска избыточной реакции.",
             cons="Риск потери клиентов, если движение конкурента сработает.",
+            is_recommended=False,
+        ),
+    ]
+    return Recommendation(headline=headline, variants=variants)
+
+
+def _template_opportunity(threat: ScoredThreat) -> Recommendation:
+    """Fallback для impact_nature=opportunity (Часть B, регуляторный
+    сценарий) — варианты про использование момента, не защиту от угрозы,
+    которой в этом случае нет."""
+    actor = threat.regulator or threat.competitor or "Событие"
+    headline = f"{actor}: {threat.raw_snippet} — возможность для цели «{threat.goal_name}»"
+    variants = [
+        Variant(
+            label="Использовать изменившиеся условия",
+            description=f"Скорректировать условия по продукту «{threat.our_product}» "
+            "в свою пользу, пока рыночная конъюнктура благоприятна.",
+            pros="Прямая выгода от макроусловий без давления со стороны конкурентов.",
+            cons="Окно возможности может закрыться при следующем изменении показателя.",
+            is_recommended=True,
+        ),
+        Variant(
+            label="Наблюдение без реакции",
+            description="Зафиксировать событие, оценить масштаб возможности за 2-4 недели.",
+            pros="Нулевая стоимость, нет риска поспешного решения.",
+            cons="Риск упустить момент, если окно возможности узкое.",
             is_recommended=False,
         ),
     ]

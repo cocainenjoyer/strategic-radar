@@ -44,6 +44,11 @@
 - REGULATES (Regulator → Product или Segment)
 - PARTNERED_WITH (Competitor → Competitor)
 - LED_BY (Competitor → Person)
+- SET_RATE (Regulator → NumericFact) — регулятор установил числовое значение
+  макропоказателя (ключевая ставка, норматив, лимит). Используй для
+  макрособытий вида "ЦБ повысил ключевую ставку" — НЕ путай с REGULATES
+  (та связь для случаев, когда регулятор ограничивает конкретный продукт
+  или сегмент, а не устанавливает общий макропоказатель).
 
 ## Разрешённые типы сигналов
 
@@ -156,7 +161,9 @@ product_launch, rate_change, regulatory, m_and_a, personnel, partnership, strate
     {"type": "Regulator", "name": "ЦБ РФ", "attributes": {}},
     {"type": "NumericFact", "name": "ключевая ставка 17%", "attributes": {"value": 17.0, "unit": "%", "kind": "key_rate"}}
   ],
-  "relations": []
+  "relations": [
+    {"from": "ЦБ РФ", "type": "SET_RATE", "to": "ключевая ставка 17%"}
+  ]
 }
 ```
 

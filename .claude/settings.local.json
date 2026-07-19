@@ -136,7 +136,17 @@
       "Bash(curl -s http://localhost:8000/health)",
       "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('total:', d['total']\\); [print\\(f\\\\\"  {i['score']} {i['competitor']}\\\\\"\\) for i in d['items']]\")",
       "Bash(nohup npm run dev)",
-      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:5173)"
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:5173)",
+      "Bash(git commit -m ' *)",
+      "Bash(.venv/bin/pytest tests/test_tactical_scoring.py -q)",
+      "Bash(.venv/bin/pytest tests/test_tactical_scoring_graph.py -q)",
+      "Bash(docker unpause *)",
+      "Bash(.venv/bin/pytest tests/test_writer.py -q)",
+      "Bash(.venv/bin/pytest tests/test_recommender.py -q)",
+      "Bash(.venv/bin/python -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('total:', d.get\\('total'\\), 'cards:', len\\(d.get\\('items', d if isinstance\\(d,list\\) else []\\)\\)\\)\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:5173)",
+      "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('total', d.get\\('total'\\)\\)\")",
+      "Bash(curl -s http://localhost:8000/api/strategic/briefings)"
     ]
   }
 }

@@ -33,7 +33,13 @@ def _normalize_category(raw: object) -> str | None:
     return raw if raw in KNOWN_PRODUCT_CATEGORIES else None
 
 
-# Куда MENTIONS не ведёт: числовые факты привязаны через HAS_RATE
+# Куда MENTIONS ведёт напрямую через этот генерический блок. NumericFact
+# получает MENTIONS отдельной веткой ниже (свой match-ключ uuid, не
+# canonical_name) — без него нет надёжного способа отличить "числовой факт
+# ИЗ ЭТОГО сигнала" от любого другого исторического SET_RATE того же
+# Regulator (тот же класс проблемы, что и с LAUNCHED у Competitor в
+# конкурентном сценарии — общий узел копит связи по всем сигналам, где
+# упоминался; T4, Часть B).
 MENTIONABLE = {"Competitor", "Product", "Segment", "Regulator", "Person"}
 
 # Разрешённые связи: тип → (метка from, метка to).
@@ -47,6 +53,7 @@ RELATION_ENDPOINTS = {
     "REGULATES": ("Regulator", None),  # None — Product или Segment
     "PARTNERED_WITH": ("Competitor", "Competitor"),
     "LED_BY": ("Competitor", "Person"),
+    "SET_RATE": ("Regulator", "NumericFact"),
 }
 
 
@@ -178,6 +185,17 @@ async def _write_entity(tx, signal_id: str, entity: ExtractedEntity, graph: _Gra
             kind=entity.attributes.get("kind"),
             value=entity.attributes.get("value"),
             unit=entity.attributes.get("unit"),
+        )
+        # MENTIONS от Signal (T4, Часть B) — CREATE, не MERGE, как у остальных
+        # entity-веток: NumericFact никогда не разделяется между сигналами
+        # (свой uuid на каждое извлечение), поэтому связь всегда новая.
+        await tx.run(
+            """
+            MATCH (e:NumericFact {uuid: $uuid}), (sig:Signal {signal_id: $signal_id})
+            CREATE (sig)-[:MENTIONS]->(e)
+            """,
+            uuid=graph.fact_ids[entity.name],
+            signal_id=signal_id,
         )
         return
 
