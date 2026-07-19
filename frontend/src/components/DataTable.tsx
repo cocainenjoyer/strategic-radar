@@ -66,18 +66,17 @@ export function DataTable<T>({ columns, rows, rowKey, emptyText }: DataTableProp
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Поиск…"
-        className="mb-3 w-64 rounded-md border border-slate-300 px-3 py-1.5 text-sm
-                   focus:border-slate-500 focus:outline-none"
+        className="select-pill mb-3 w-64"
       />
-      <div className="overflow-x-auto rounded-lg border border-slate-200">
+      <div className="card overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="bg-slate-50 text-left text-slate-600">
+          <thead className="bg-slate-50 text-left text-slate-500">
             <tr>
               {columns.map((c) => (
                 <th
                   key={c.key}
                   onClick={() => toggleSort(c.key)}
-                  className="cursor-pointer select-none px-3 py-2 font-medium hover:text-slate-900"
+                  className="cursor-pointer select-none px-4 py-2.5 font-medium hover:text-slate-900"
                 >
                   {c.header}
                   {sortKey === c.key && (sortDir === "asc" ? " ↑" : " ↓")}
@@ -88,15 +87,15 @@ export function DataTable<T>({ columns, rows, rowKey, emptyText }: DataTableProp
           <tbody>
             {visible.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-3 py-6 text-center text-slate-400">
+                <td colSpan={columns.length} className="px-4 py-6 text-center text-slate-400">
                   {emptyText}
                 </td>
               </tr>
             ) : (
               visible.map((row) => (
-                <tr key={rowKey(row)} className="border-t border-slate-100 hover:bg-slate-50">
+                <tr key={rowKey(row)} className="border-t border-slate-100 hover:bg-sber-50/40">
                   {columns.map((c) => (
-                    <td key={c.key} className="px-3 py-2 align-top">
+                    <td key={c.key} className="px-4 py-2.5 align-top">
                       {c.render ? c.render(row) : (c.value(row) ?? "—")}
                     </td>
                   ))}

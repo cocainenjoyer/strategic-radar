@@ -1,1 +1,82 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "SB Sans Text", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
+  /* Приглушённая зелёная шкала (осознанно менее насыщенная, чем чистый
+     Sber-брендовый зелёный — тот на больших заливках/nav читался слишком
+     ярко и контрастно). sber-600 — дефолт для заливки под белым текстом
+     (контраст 5.8:1, проходит WCAG AA); sber-500 — акценты/иконки/график,
+     где текста поверх нет; sber-50/100 — тихие фоны пилюль и плашек. */
+  --color-sber-50: #eef5f0;
+  --color-sber-100: #dcebe1;
+  --color-sber-200: #b8d7c3;
+  --color-sber-300: #8fbc9f;
+  --color-sber-400: #6ba382;
+  --color-sber-500: #4c8967;
+  --color-sber-600: #3b7052;
+  --color-sber-700: #2e5941;
+  --color-sber-800: #234432;
+  --color-sber-900: #182f23;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.12);
+  --shadow-card-hover: 0 2px 4px rgba(15, 23, 42, 0.06), 0 16px 32px -14px rgba(15, 23, 42, 0.2);
+}
+
+html {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  background: #f7f8f7;
+  min-height: 100vh;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl border border-slate-200/70 bg-white shadow-[var(--shadow-card)]
+           transition-shadow duration-200;
+  }
+  .card-hoverable:hover {
+    @apply shadow-[var(--shadow-card-hover)];
+  }
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full bg-sber-600 px-4 py-1.5
+           text-xs font-semibold text-white shadow-sm transition-colors
+           hover:bg-sber-700 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200
+           bg-white px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors
+           hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-ghost-danger {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-slate-200
+           bg-white px-4 py-1.5 text-xs font-medium text-slate-500 transition-colors
+           hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600
+           disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .select-pill {
+    @apply rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm text-slate-700
+           transition-colors focus:border-sber-400 focus:bg-white focus:outline-none
+           focus:ring-2 focus:ring-sber-100;
+  }
+  .tag {
+    @apply rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600;
+  }
+  /* Иерархия текста внутри карточек: заголовок/цифры — тёмные и жирные,
+     пояснительная проза — приглушённая, чтобы карточка не читалась одним
+     монолитным серым блоком. */
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-wide text-slate-400;
+  }
+  .prose-muted {
+    @apply text-slate-500 leading-relaxed;
+  }
+  .stat-value {
+    @apply font-semibold text-slate-900;
+  }
+}

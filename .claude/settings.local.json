@@ -146,7 +146,11 @@
       "Bash(.venv/bin/python -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('total:', d.get\\('total'\\), 'cards:', len\\(d.get\\('items', d if isinstance\\(d,list\\) else []\\)\\)\\)\")",
       "Bash(curl -s -o /dev/null -w \"%{http_code}\\\\n\" http://localhost:5173)",
       "Bash(python3 -c \"import json,sys; d=json.load\\(sys.stdin\\); print\\('total', d.get\\('total'\\)\\)\")",
-      "Bash(curl -s http://localhost:8000/api/strategic/briefings)"
+      "Bash(curl -s http://localhost:8000/api/strategic/briefings)",
+      "Skill(dataviz)",
+      "Skill(dataviz:*)",
+      "Bash(node scripts/validate_palette.js \"#21A038,#178A2E,#0F6E25\" --mode light)",
+      "Bash(node -e ' *)"
     ]
   }
 }
